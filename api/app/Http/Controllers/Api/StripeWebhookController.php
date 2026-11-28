@@ -84,7 +84,9 @@ class StripeWebhookController extends Controller
             return;
         }
 
-        $localId = data_get($session, 'metadata.parlour_subscription_id') ?? ($session->client_reference_id ?? null);
+        $localId = data_get($session, 'metadata.lounge_subscription_id')
+            ?? data_get($session, 'metadata.parlour_subscription_id') // 旧名（parlour 時代に作った契約）
+            ?? ($session->client_reference_id ?? null);
         $local = ctype_digit((string) $localId) ? Subscription::find((int) $localId) : null;
         if (! $local) {
             return;

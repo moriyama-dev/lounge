@@ -12,14 +12,14 @@ export const DEMO_ACCOUNTS = IS_DEMO
       {
         role: "developer",
         labelKey: "login.demo.developerLabel",
-        email: "demo-dev@parlour.takumi.ca",
-        password: "demoparlour",
+        email: "demo-dev@lounge.takumi.ca",
+        password: "demolounge",
       },
       {
         role: "client",
         labelKey: "login.demo.clientLabel",
-        email: "demo-client@parlour.takumi.ca",
-        password: "demoparlour",
+        email: "demo-client@lounge.takumi.ca",
+        password: "demolounge",
       },
     ]
   : []

@@ -1,13 +1,13 @@
-# Parlour
+# Lounge
 
 > **A client portal for freelance web developers: approvals, messages, and invoices in one place.**
 
-[![CI](https://github.com/moriyama-dev/parlour/actions/workflows/ci.yml/badge.svg)](https://github.com/moriyama-dev/parlour/actions/workflows/ci.yml)
+[![CI](https://github.com/moriyama-dev/lounge/actions/workflows/ci.yml/badge.svg)](https://github.com/moriyama-dev/lounge/actions/workflows/ci.yml)
 ![PHP](https://img.shields.io/badge/PHP-8.3%20|%208.4-777BB4?style=flat&logo=php&logoColor=white)
 ![Laravel](https://img.shields.io/badge/Laravel-13-FF2D20?style=flat&logo=laravel&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-4FC08D?style=flat&logo=vuedotjs&logoColor=white)
 
-🔗 **Live (production):** [parlour.takumi.ca](https://parlour.takumi.ca/) · 🎭 **Try the demo:** [demo-customer-portal.takumi.ca](https://demo-customer-portal.takumi.ca/login)
+🔗 **Live (production):** [lounge.takumi.ca](https://lounge.takumi.ca/) · 🎭 **Try the demo:** [demo-customer-portal.takumi.ca](https://demo-customer-portal.takumi.ca/login)
 
 This repository is the actual source of the running application. Only secrets (credentials, keys) and
 real client data are excluded — the database schema, API, and business logic are all here.
@@ -38,7 +38,7 @@ The demo database resets to a clean state every night, so feel free to change th
 
 ## What it does
 
-Parlour is built around one job: the back-and-forth between a freelance developer and a client
+Lounge is built around one job: the back-and-forth between a freelance developer and a client
 during a project. A developer sets up companies and projects, invites clients, and asks for the
 sign-offs that dev work actually needs — "is this design okay to build?", "does the staging site
 look right?", "can I deploy?". The client approves or rejects with a reason, sees invoices, and
@@ -101,7 +101,7 @@ messages the developer, all in one place instead of scattered email threads.
 
 ## Architecture
 
-Parlour is two separate apps that talk over HTTP:
+Lounge is two separate apps that talk over HTTP:
 
 - **`api/` — Laravel 13, JSON API only.** No Blade views for the app itself; it returns data.
 - **`web/` — Vue 3 single-page app.** It holds all the screens and calls the API.
@@ -136,7 +136,7 @@ is kept whole and is covered by tests.
 Production and the demo run the **same build**. The only differences are configuration and data,
 controlled by a single `DEMO_MODE` flag:
 
-| | Production (`parlour.takumi.ca`) | Demo (`demo-customer-portal.takumi.ca`) |
+| | Production (`lounge.takumi.ca`) | Demo (`demo-customer-portal.takumi.ca`) |
 | --- | --- | --- |
 | `DEMO_MODE` | off | on |
 | Data | real clients | fake data from a seeder |
@@ -253,4 +253,4 @@ not.**
 
 ---
 
-*Built by Yoshiro Moriyama · [Takumi Web Services](https://parlour.takumi.ca/)*
+*Built by Yoshiro Moriyama · [Takumi Web Services](https://lounge.takumi.ca/)*

@@ -56,15 +56,15 @@ class SecurityTest extends TestCase
         config(['demo.enabled' => false]);
 
         User::factory()->developer()->create([
-            'email' => 'demo-dev@parlour.takumi.ca',
-            'password' => 'demoparlour',
+            'email' => 'demo-dev@lounge.takumi.ca',
+            'password' => 'demolounge',
         ]);
 
         // このパスワードは公開リポジトリに平文で載っている。デモホスト以外で
         // 通ると、匿名の 1 リクエストで developer 権限を渡すことになる。
         $this->postJson('/auth/login', [
-            'email' => 'demo-dev@parlour.takumi.ca',
-            'password' => 'demoparlour',
+            'email' => 'demo-dev@lounge.takumi.ca',
+            'password' => 'demolounge',
         ])->assertStatus(401);
     }
 
@@ -73,13 +73,13 @@ class SecurityTest extends TestCase
         config(['demo.enabled' => true]);
 
         User::factory()->developer()->create([
-            'email' => 'demo-dev@parlour.takumi.ca',
-            'password' => 'demoparlour',
+            'email' => 'demo-dev@lounge.takumi.ca',
+            'password' => 'demolounge',
         ]);
 
         $this->postJson('/auth/login', [
-            'email' => 'demo-dev@parlour.takumi.ca',
-            'password' => 'demoparlour',
+            'email' => 'demo-dev@lounge.takumi.ca',
+            'password' => 'demolounge',
         ])->assertOk();
     }
 

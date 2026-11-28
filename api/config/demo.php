@@ -28,8 +28,8 @@ return [
     | ここにも足す）。DEMO_MODE=true のデモホストでだけログインを許す。
     */
     'accounts' => [
-        'demo-dev@parlour.takumi.ca',
-        'demo-client@parlour.takumi.ca',
+        'demo-dev@lounge.takumi.ca',
+        'demo-client@lounge.takumi.ca',
     ],
 
 ];

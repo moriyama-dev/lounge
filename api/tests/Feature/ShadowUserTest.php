@@ -75,7 +75,7 @@ class ShadowUserTest extends TestCase
 
     public function test_the_owner_test_users_and_demo_accounts_get_no_shadow(): void
     {
-        foreach (['developer@example.test', 'client1@example.test', 'client2@example.test', 'demo-client@parlour.takumi.ca'] as $email) {
+        foreach (['developer@example.test', 'client1@example.test', 'client2@example.test', 'demo-client@lounge.takumi.ca'] as $email) {
             $user = User::factory()->client()->create(['email' => $email]);
             $this->assertNull($user->shadow, $email);
         }

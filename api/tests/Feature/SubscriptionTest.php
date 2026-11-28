@@ -72,7 +72,7 @@ class SubscriptionTest extends TestCase
             'cancel_at_period_end' => false,
             'canceled_at' => null,
             'start_date' => 1_790_000_000,
-            'metadata' => $localId ? ['parlour_subscription_id' => (string) $localId] : [],
+            'metadata' => $localId ? ['lounge_subscription_id' => (string) $localId] : [],
             'items' => [
                 'object' => 'list',
                 'data' => [[
@@ -126,7 +126,7 @@ class SubscriptionTest extends TestCase
                     'type' => 'subscription_details',
                     'subscription_details' => [
                         'subscription' => 'sub_123',
-                        'metadata' => ['parlour_subscription_id' => (string) $localId],
+                        'metadata' => ['lounge_subscription_id' => (string) $localId],
                     ],
                 ],
                 'lines' => ['object' => 'list', 'data' => [[
@@ -307,7 +307,7 @@ class SubscriptionTest extends TestCase
             'data' => ['object' => [
                 'id' => 'cs_1', 'object' => 'checkout.session', 'mode' => 'subscription',
                 'subscription' => 'sub_123', 'client_reference_id' => (string) $sub->id,
-                'metadata' => ['parlour_subscription_id' => (string) $sub->id],
+                'metadata' => ['lounge_subscription_id' => (string) $sub->id],
             ]],
         ];
 
@@ -333,6 +333,28 @@ class SubscriptionTest extends TestCase
         ])->assertOk();
 
         $this->assertSame('sub_123', $sub->fresh()->stripe_subscription_id);
+    }
+
+    /**
+     * Parlour 時代に作った契約は、Stripe 側の metadata が旧名
+     * (parlour_subscription_id) のまま残る。改名後もそれで照合できること。
+     */
+    public function test_subscriptions_created_under_the_old_parlour_metadata_key_still_match(): void
+    {
+        $company = Company::factory()->create();
+        $sub = $this->subscription($company);
+        $remote = $this->remoteSubscription(['metadata' => ['parlour_subscription_id' => (string) $sub->id]]);
+
+        $this->postWebhook([
+            'id' => 'evt_legacy_sub', 'object' => 'event', 'type' => 'customer.subscription.created',
+            'data' => ['object' => $remote->toArray()],
+        ])->assertOk();
+        $this->assertSame('sub_123', $sub->fresh()->stripe_subscription_id);
+
+        $paid = $this->invoiceEvent('invoice.paid', 'paid', $sub->id);
+        $paid['data']['object']['parent']['subscription_details']['metadata'] = ['parlour_subscription_id' => (string) $sub->id];
+        $this->postWebhook($paid)->assertOk();
+        $this->assertSame(1, $sub->payments()->count());
     }
 
     public function test_metadata_cannot_hijack_a_row_already_linked_to_another_stripe_subscription(): void

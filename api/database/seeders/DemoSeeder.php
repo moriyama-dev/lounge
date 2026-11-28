@@ -32,13 +32,13 @@ use Illuminate\Support\Facades\Hash;
 class DemoSeeder extends Seeder
 {
     /** ログイン画面に表示する内容と一致させること。 */
-    public const DEV_EMAIL = 'demo-dev@parlour.takumi.ca';
+    public const DEV_EMAIL = 'demo-dev@lounge.takumi.ca';
 
-    public const CLIENT_EMAIL = 'demo-client@parlour.takumi.ca';
+    public const CLIENT_EMAIL = 'demo-client@lounge.takumi.ca';
 
     // これらを変えたら config/demo.php の 'accounts' も必ず合わせること。
     // ログイン側はそちらのリストを見て、デモホスト以外でのデモ資格情報を拒否する。
-    public const PASSWORD = 'demoparlour';
+    public const PASSWORD = 'demolounge';
 
     public function run(): void
     {

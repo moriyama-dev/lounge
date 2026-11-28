@@ -257,7 +257,7 @@ export class CallSession {
 
     if (!peer.polite) {
       // データチャネルは片側だけが作る。両側で作ると 2 本張られる。
-      this.setupDataChannel(peer, pc.createDataChannel('parlour', { ordered: true }))
+      this.setupDataChannel(peer, pc.createDataChannel('lounge', { ordered: true }))
     }
     pc.ondatachannel = (e) => this.setupDataChannel(peer, e.channel)
 
