@@ -20,7 +20,7 @@ class SubscriptionSync
 {
     public function applySubscription(StripeSubscription $remote, ?Subscription $local = null): ?Subscription
     {
-        $local ??= $this->findLocal($remote->id, data_get($remote, 'metadata.parlour_subscription_id'));
+        $local ??= $this->findLocal($remote->id, data_get($remote, 'metadata.lounge_subscription_id') ?? data_get($remote, 'metadata.parlour_subscription_id'));
 
         if (! $local) {
             // Stripe のダッシュボードで直接作ったものなど、このポータル発ではない契約。
@@ -74,7 +74,10 @@ class SubscriptionSync
         if (! is_string($remoteSubId)) {
             $remoteSubId = data_get($remoteSubId, 'id');
         }
-        $metaId = data_get($invoice, 'parent.subscription_details.metadata.parlour_subscription_id')
+        $metaId = data_get($invoice, 'parent.subscription_details.metadata.lounge_subscription_id')
+            ?? data_get($invoice, 'subscription_details.metadata.lounge_subscription_id')
+            // 旧名（parlour 時代に作った契約）。Stripe 側の metadata は書き換わらないので読み続ける
+            ?? data_get($invoice, 'parent.subscription_details.metadata.parlour_subscription_id')
             ?? data_get($invoice, 'subscription_details.metadata.parlour_subscription_id');
 
         $local = $this->findLocal($remoteSubId, $metaId);

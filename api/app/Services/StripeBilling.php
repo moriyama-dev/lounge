@@ -42,7 +42,7 @@ class StripeBilling
 
         $customer = $this->client()->customers->create([
             'name' => $company->name,
-            'metadata' => ['parlour_company_id' => (string) $company->id],
+            'metadata' => ['lounge_company_id' => (string) $company->id],
         ]);
 
         $company->forceFill(['stripe_customer_id' => $customer->id])->save();
@@ -59,7 +59,7 @@ class StripeBilling
      */
     public function checkoutUrl(Subscription $subscription, string $customerId, string $successUrl, string $cancelUrl): string
     {
-        $meta = ['parlour_subscription_id' => (string) $subscription->id];
+        $meta = ['lounge_subscription_id' => (string) $subscription->id];
 
         $session = $this->client()->checkout->sessions->create([
             'mode' => 'subscription',
