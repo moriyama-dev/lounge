@@ -1,6 +1,7 @@
 import { defineStore } from "pinia"
 import api from "../api"
 import { forgetThisDevice } from "../services/push"
+import { signInWithPasskey } from "../services/passkey"
 
 export const useAuthStore = defineStore("auth", {
   state: () => ({
@@ -15,9 +16,16 @@ export const useAuthStore = defineStore("auth", {
   actions: {
     async login(email, password) {
       const res = await api.post("/auth/login", { email, password })
-      this.token = res.data.token
+      await this.startSession(res.data)
+    },
+    // パスキー（顔・指紋など）でログイン。ボタンのタップから呼ぶこと。
+    async loginWithPasskey() {
+      await this.startSession(await signInWithPasskey())
+    },
+    async startSession(data) {
+      this.token = data.token
       localStorage.setItem("token", this.token)
-      this.user = res.data.user?.data || res.data.user
+      this.user = data.user?.data || data.user
       if (!this.user) await this.fetchUser()
     },
     async logout() {

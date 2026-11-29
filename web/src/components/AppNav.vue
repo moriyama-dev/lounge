@@ -52,7 +52,8 @@
       </div>
 
       <div class="hidden sm:block"><LangSwitch /></div>
-      <span class="hidden sm:block text-sm text-gray-700 font-medium truncate max-w-[8rem] lg:max-w-[12rem]">{{ auth.user?.name }}</span>
+      <router-link to="/settings/passkeys" :title="t('nav.passkeys')"
+        class="hidden sm:block text-sm text-gray-700 hover:text-indigo-600 font-medium truncate max-w-[8rem] lg:max-w-[12rem]">{{ auth.user?.name }}</router-link>
       <button @click="logout" class="text-sm text-gray-400 hover:text-red-500 transition whitespace-nowrap shrink-0 cursor-pointer">{{ t("nav.logout") }}</button>
 
       <!-- Hamburger: collapses the menu below xl so the bar never overflows -->
@@ -68,6 +69,9 @@
       <router-link v-for="l in navLinks" :key="l.to" :to="l.to" @click="showMenu = false"
         active-class="text-indigo-600 font-medium"
         class="text-sm text-gray-600 hover:text-indigo-600 transition py-2">{{ t(l.key) }}</router-link>
+      <router-link to="/settings/passkeys" @click="showMenu = false"
+        active-class="text-indigo-600 font-medium"
+        class="text-sm text-gray-600 hover:text-indigo-600 transition py-2 border-t border-mist mt-1">🔑 {{ t("nav.passkeys") }}</router-link>
       <!-- Language switch for very narrow widths where it is hidden from the bar -->
       <div class="sm:hidden pt-2 mt-1 border-t border-mist"><LangSwitch /></div>
     </div>

@@ -11,7 +11,9 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) {
+    // ログインの試み自体の 401（パスワード違い・パスキーの検証失敗）は、画面に理由を出すので再読み込みしない。
+    const isLoginAttempt = /^\/auth\/(login|passkey)/.test(err.config?.url || "")
+    if (err.response?.status === 401 && !isLoginAttempt) {
       localStorage.removeItem("token")
       window.location.href = "/login"
     }

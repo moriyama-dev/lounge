@@ -11,6 +11,28 @@
         <p class="text-sm text-gray-500 mt-3">{{ t("login.subtitle") }}</p>
       </div>
       <div class="takumi-card p-8">
+        <!-- アプリ内ブラウザ（LINE・WhatsApp など）ではパスキーが失敗しやすいので、開き直してもらう -->
+        <div v-if="inApp" class="mb-5 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 space-y-2">
+          <p>{{ t("passkeys.inApp", { app: inApp }) }}</p>
+          <button type="button" @click="copyLink" class="text-xs font-semibold text-amber-900 underline cursor-pointer">
+            {{ copied ? t("passkeys.copied") : t("passkeys.copyLink") }}
+          </button>
+        </div>
+
+        <!-- パスキー（顔・指紋など）。生体認証はタップで始める（自動では始めない） -->
+        <template v-if="canUsePasskey">
+          <button type="button" @click="handlePasskey" :disabled="passkeyBusy || loading"
+            class="btn-takumi w-full py-3 font-medium disabled:opacity-50 cursor-pointer">
+            🔑 {{ passkeyBusy ? t("login.passkeyBusy") : t("login.passkeyButton") }}
+          </button>
+          <p class="text-xs text-gray-500 mt-2 leading-relaxed">{{ t("login.passkeyHint") }}</p>
+          <p v-if="passkeyError" class="text-red-500 text-sm mt-2">{{ passkeyError }}</p>
+          <div class="flex items-center gap-3 my-6 text-xs text-gray-400">
+            <span class="flex-1 border-t border-mist"></span>{{ t("login.or") }}<span class="flex-1 border-t border-mist"></span>
+          </div>
+          <p class="text-sm font-medium text-gray-700 mb-3">{{ t("login.passwordHeading") }}</p>
+        </template>
+
         <form @submit.prevent="handleLogin" class="space-y-5">
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1.5">{{ t("login.email") }}</label>
@@ -62,6 +84,7 @@ import { useI18n } from "vue-i18n"
 import { useAuthStore } from "../stores/auth"
 import LangSwitch from "../components/LangSwitch.vue"
 import { DEMO_ACCOUNTS, IS_DEMO } from "../demo"
+import { passkeySupported, inAppBrowser, wasCancelled } from "../services/passkey"
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -72,6 +95,44 @@ const error = ref("")
 const loading = ref(false)
 const demoAccounts = DEMO_ACCOUNTS
 const isDemo = IS_DEMO
+const canUsePasskey = passkeySupported()
+const inApp = inAppBrowser()
+const passkeyBusy = ref(false)
+const passkeyError = ref("")
+const copied = ref(false)
+
+function home() {
+  return auth.isDeveloper ? "/dashboard" : "/client/dashboard"
+}
+
+async function handlePasskey() {
+  passkeyError.value = ""
+  error.value = ""
+  passkeyBusy.value = true
+  try {
+    await auth.loginWithPasskey()
+    router.push(home())
+  } catch (e) {
+    if (!wasCancelled(e)) passkeyError.value = t("login.passkeyFailed")
+  } finally {
+    passkeyBusy.value = false
+  }
+}
+
+async function copyLink() {
+  try {
+    await navigator.clipboard.writeText(window.location.href)
+    copied.value = true
+  } catch {}
+}
+
+// パスワードで入った人に、この端末へのパスキー登録を一度だけ案内する。
+// デモ（採用担当向け）と Shadow（閲覧専用で登録できない）は対象外。
+async function shouldSuggestPasskey() {
+  if (!canUsePasskey || isDemo || email.value.toLowerCase().startsWith("shadow+")) return false
+  await auth.fetchUser()
+  return auth.user && auth.user.has_passkey === false
+}
 
 function useDemo(acc) {
   email.value = acc.email
@@ -83,7 +144,7 @@ async function handleLogin() {
   loading.value = true
   try {
     await auth.login(email.value, password.value)
-    router.push(auth.isDeveloper ? "/dashboard" : "/client/dashboard")
+    router.push(await shouldSuggestPasskey() ? "/settings/passkeys?welcome=1" : home())
   } catch (e) {
     error.value = e.response?.status === 429
       ? t("login.locked")

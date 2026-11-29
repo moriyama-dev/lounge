@@ -31,6 +31,7 @@ const routes = [
   { path: '/feedback', component: () => import('../views/FeedbackView.vue'), meta: { auth: true } },
   // 端末への通知（Web Push）の設定。開発者・顧客で共通。
   { path: '/settings/notifications', component: () => import('../views/NotificationSettingsView.vue'), meta: { auth: true } },
+  { path: '/settings/passkeys', component: () => import('../views/PasskeySettingsView.vue'), meta: { auth: true } },
   { path: '/client/dashboard', component: () => import('../views/ClientDashboardView.vue'), meta: { auth: true, role: 'client' } },
   { path: '/client/tasks/:id', component: () => import('../views/ClientTaskView.vue'), meta: { auth: true, role: 'client' } },
   { path: '/client/projects/:id/messages', component: () => import('../views/ClientMessagesView.vue'), meta: { auth: true, role: 'client' } },

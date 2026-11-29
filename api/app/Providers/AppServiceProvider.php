@@ -69,6 +69,16 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('invite', fn (Request $request) => Limit::perMinute(10)
             ->by('invite:'.$request->ip()));
 
+        // パスキーでのログイン（options と検証で 1 回に 2 リクエスト）。推測で破れる秘密が無いので
+        // ロックは要らず、CPU とキャッシュの書き込みの天井だけ。Funnel 経由では全員が同じ
+        // アドレスに見える（login の説明を参照）ので、正常な利用を止めない程度に緩くする。
+        RateLimiter::for('passkey-login', fn (Request $request) => Limit::perMinute(30)
+            ->by('passkey-login:'.$request->ip()));
+
+        // 本人のパスキーの登録・名前の変更・削除。人の手で打つ操作。
+        RateLimiter::for('passkeys', fn (Request $request) => Limit::perMinute(20)
+            ->by('passkeys:'.$this->actorKey($request)));
+
         // 通話の作成。正常な使い方では数分に 1 回。着信スパムの上限。
         RateLimiter::for('calls-create', fn (Request $request) => Limit::perMinute(6)
             ->by('calls:'.$this->actorKey($request)));
