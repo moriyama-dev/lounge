@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Passkey;
+use App\Models\PasskeyLink;
 use App\Models\User;
 use App\Services\ShadowUsers;
 use Illuminate\Http\Request;
@@ -79,6 +80,9 @@ class ClientController extends Controller
                 'created_at' => $p->created_at,
                 'last_used_at' => $p->last_used_at,
             ]),
+            // 未使用のパスキー追加リンク（あれば期限だけ。リンク自体は発行時にしか出せない）。
+            'pending_link' => PasskeyLink::where('user_id', $user->id)->whereNull('used_at')
+                ->where('expires_at', '>', now())->latest()->first(['id', 'expires_at', 'revoked_existing']),
         ]);
     }
 

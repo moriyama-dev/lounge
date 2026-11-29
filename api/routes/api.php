@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PasskeyController;
+use App\Http\Controllers\Api\PasskeyLinkController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\PushSubscriptionController;
 use App\Http\Controllers\Api\RequestQueueController;
@@ -56,6 +57,13 @@ Route::middleware('throttle:passkey-login')->group(function () {
 Route::get('/invitations/{token}', [InvitationController::class, 'show'])->middleware('throttle:invite');
 Route::post('/invitations/{token}/passkey/options', [InvitationController::class, 'passkeyOptions'])->middleware('throttle:invite');
 Route::post('/invitations/{token}/accept', [InvitationController::class, 'accept'])->middleware('throttle:invite');
+
+// パスキー追加リンク（復旧）。招待と同じく、リンクそのものが鍵なので招待と同じ天井を付ける。
+Route::middleware('throttle:invite')->group(function () {
+    Route::get('/passkey-links/{token}', [PasskeyLinkController::class, 'show']);
+    Route::post('/passkey-links/{token}/options', [PasskeyLinkController::class, 'options']);
+    Route::post('/passkey-links/{token}', [PasskeyLinkController::class, 'redeem']);
+});
 
 /*
  * Stripe からの通知。ログインの外にあり、信用の根拠は署名だけ
@@ -217,6 +225,9 @@ Route::middleware(['auth:sanctum', 'shadow'])->group(function () {
         // 顧客のパスキーの一覧と取り消し（紛失・盗難・退職など）。
         Route::get('/clients/{user}/passkeys', [ClientController::class, 'passkeys']);
         Route::delete('/clients/{user}/passkeys/{passkey}', [ClientController::class, 'revokePasskey']);
+        // パスキー追加リンク（どの端末でも入れなくなった顧客に送る）の発行と取り消し。
+        Route::post('/clients/{user}/passkey-links', [PasskeyLinkController::class, 'store']);
+        Route::delete('/clients/{user}/passkey-links', [PasskeyLinkController::class, 'destroy']);
     });
 
     /*

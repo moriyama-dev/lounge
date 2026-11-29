@@ -1,7 +1,7 @@
 <template>
-  <!-- 招待リンクを発行した直後の表示。トークンは DB にハッシュでしか残らないので、リンクを出せるのはこの時だけ。 -->
+  <!-- 招待リンク・パスキー追加リンクを発行した直後の表示。トークンは DB にハッシュでしか残らないので、リンクを出せるのはこの時だけ。 -->
   <div class="space-y-3">
-    <p class="text-sm text-gray-600">{{ t("inviteLink.lead") }}</p>
+    <p class="text-sm text-gray-600">{{ t(recovery ? "inviteLink.recoveryLead" : "inviteLink.lead") }}</p>
     <div class="bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 break-all text-xs font-mono text-gray-800">{{ url }}</div>
 
     <div class="grid grid-cols-2 gap-2">
@@ -20,9 +20,9 @@
     </div>
 
     <ul class="text-xs text-gray-500 space-y-1 list-disc pl-4">
-      <li>{{ t("inviteLink.onlyNow") }}</li>
+      <li>{{ t(recovery ? "inviteLink.recoveryOnlyNow" : "inviteLink.onlyNow") }}</li>
       <li>{{ t("inviteLink.lineHelp") }}</li>
-      <li>{{ t("inviteLink.notify") }}</li>
+      <li>{{ t(recovery ? "inviteLink.recoveryNotify" : "inviteLink.notify") }}</li>
     </ul>
   </div>
 </template>
@@ -31,9 +31,14 @@
 import { ref, computed } from "vue"
 import { useI18n } from "vue-i18n"
 
-const props = defineProps({ url: { type: String, required: true } })
+// kind: "invite"（新しく招待）/ "recovery"（パスキー追加リンク。既存のアカウントにパスキーを足す）
+const props = defineProps({
+  url: { type: String, required: true },
+  kind: { type: String, default: "invite" },
+})
 const { t } = useI18n()
 const copied = ref("")
+const recovery = computed(() => props.kind === "recovery")
 const btn = "text-xs border border-indigo-300 text-indigo-700 px-2 py-2 rounded-lg hover:bg-indigo-50 cursor-pointer"
 
 // LINE で開いたときに、アプリ内ブラウザではなく外部ブラウザ（Safari / Chrome）で開かせる。
@@ -41,7 +46,7 @@ const lineUrl = computed(() => props.url + (props.url.includes("?") ? "&" : "?")
 
 // 案内文は画面の言語ではなく、相手に送る言語で作る。
 function message(locale) {
-  return t("inviteLink.message", { url: props.url }, { locale })
+  return t(recovery.value ? "inviteLink.recoveryMessage" : "inviteLink.message", { url: props.url }, { locale })
 }
 
 async function copy(kind, text) {
