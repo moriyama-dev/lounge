@@ -69,6 +69,12 @@
             <div class="text-xs text-gray-400 hidden sm:block">
               {{ t("clients.joined") }}<br>{{ formatDate(c.created_at) }}
             </div>
+            <!-- パスキー（顔・指紋でのログイン）。押すと一覧と取り消し -->
+            <button @click="openPasskeys(c)" :title="t('clients.passkeys')"
+              class="text-xs border px-2 py-1.5 rounded-lg transition whitespace-nowrap"
+              :class="c.passkeys_count ? 'text-emerald-700 border-emerald-200 hover:bg-emerald-50' : 'text-amber-700 border-amber-200 hover:bg-amber-50'">
+              🔑 {{ c.passkeys_count ? t("clients.passkeysCount", { count: c.passkeys_count }) : t("clients.noPasskey") }}
+            </button>
             <button @click="openEditModal(c)"
               class="text-xs text-gray-500 hover:text-indigo-600 border border-gray-200 hover:border-indigo-300 px-2 py-1.5 rounded-lg transition">
               {{ t("common.edit") }}
@@ -118,10 +124,6 @@
             </div>
           </div>
           <div class="flex items-center gap-2 flex-shrink-0">
-            <button v-if="!inv.is_expired" @click="copyInviteUrl(inv.token)"
-              class="text-xs text-gray-500 hover:text-indigo-600 border border-gray-200 hover:border-indigo-300 px-2 py-1.5 rounded-lg transition">
-              {{ copiedToken === inv.token ? t("companies.copied") : t("clients.copyUrl") }}
-            </button>
             <button @click="confirmCancelInvite(inv)"
               class="text-xs text-gray-400 hover:text-red-500 border border-gray-200 hover:border-red-300 px-2 py-1.5 rounded-lg transition">
               {{ t("common.cancel") }}
@@ -130,6 +132,39 @@
         </div>
       </div>
     </template>
+
+    <!-- ── Passkeys Modal（顧客のパスキーの一覧と取り消し） ── -->
+    <div v-if="passkeyModal.client" class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+      <div class="bg-white rounded-xl shadow-xl w-full max-w-md">
+        <div class="px-6 py-4 border-b flex justify-between items-center">
+          <h2 class="text-lg font-semibold text-gray-800">{{ t("clients.passkeysTitle", { name: passkeyModal.client.name }) }}</h2>
+          <button @click="closePasskeys" class="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
+        </div>
+        <div class="px-6 py-5 space-y-3">
+          <p class="text-xs text-gray-500">{{ t("clients.passkeysLead") }}</p>
+          <div v-if="passkeyModal.loading" class="text-sm text-gray-400">{{ t("common.loading") }}</div>
+          <p v-else-if="!passkeyModal.items.length" class="text-sm text-gray-500">{{ t("clients.passkeysNone") }}</p>
+          <ul v-else class="divide-y divide-gray-100">
+            <li v-for="p in passkeyModal.items" :key="p.id" class="py-2.5 flex items-center gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="text-sm font-medium text-gray-800 truncate">
+                  {{ p.name }}
+                  <span v-if="p.synced" class="ml-1 text-[11px] font-normal text-emerald-700 bg-emerald-50 rounded px-1.5 py-0.5">{{ t("passkeys.synced") }}</span>
+                </div>
+                <div class="text-xs text-gray-400">
+                  {{ t("passkeys.registeredAt") }} {{ formatDate(p.created_at) }} ・
+                  {{ t("passkeys.lastUsed") }} {{ p.last_used_at ? formatDate(p.last_used_at) : t("passkeys.never") }}
+                </div>
+              </div>
+              <button @click="revokePasskey(p)" :disabled="passkeyModal.busy"
+                class="text-xs border border-red-200 text-red-600 px-3 py-1.5 rounded-lg hover:bg-red-50 disabled:opacity-50 shrink-0">
+                {{ t("clients.revoke") }}
+              </button>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
 
     <!-- ── Invite Modal ── -->
     <div v-if="inviteModal.open" class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
@@ -159,15 +194,7 @@
 
           <!-- Generated URL display -->
           <div v-else class="space-y-3">
-            <p class="text-sm text-gray-600">{{ t("projects.shareLink") }} {{ t("projects.expires") }}</p>
-            <div class="bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 flex items-center gap-2">
-              <span class="text-xs text-gray-700 break-all flex-1 font-mono">{{ inviteUrl(inviteModal.generatedToken) }}</span>
-              <button @click="copyInviteUrl(inviteModal.generatedToken)"
-                class="flex-shrink-0 text-xs bg-indigo-600 text-white px-2 py-1 rounded hover:bg-indigo-700 transition">
-                {{ copiedToken === inviteModal.generatedToken ? t("companies.copied") : t("companies.copy") }}
-              </button>
-            </div>
-            <p class="text-xs text-gray-400">{{ t("clients.onceCopied") }}</p>
+            <InviteLinkPanel :url="inviteUrl(inviteModal.generatedToken)" />
             <button @click="resetInviteForm"
               class="text-sm text-indigo-600 hover:underline">{{ t("clients.inviteAnother") }}</button>
           </div>
@@ -254,6 +281,7 @@
 import { ref, computed, onMounted, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
+import InviteLinkPanel from '../components/InviteLinkPanel.vue'
 import { activeDateLocale } from '../i18n'
 
 const { t } = useI18n()
@@ -267,7 +295,6 @@ const removing = ref(null)
 const removeLoading = ref(false)
 const cancelingInvite = ref(null)
 const cancelLoading = ref(false)
-const copiedToken = ref(null)
 
 const inviteModal = reactive({
   open: false,
@@ -278,6 +305,7 @@ const inviteModal = reactive({
   generatedToken: null,
 })
 
+const passkeyModal = reactive({ client: null, items: [], loading: false, busy: false })
 const editModal = reactive({
   open: false,
   client: null,
@@ -337,29 +365,6 @@ function formatDate(d) {
 
 function inviteUrl(token) {
   return window.location.origin + '/invite/' + token
-}
-
-function copyInviteUrl(token) {
-  const url = inviteUrl(token)
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(url).then(() => flashCopied(token))
-  } else {
-    const ta = document.createElement('textarea')
-    ta.value = url
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.focus()
-    ta.select()
-    document.execCommand('copy')
-    document.body.removeChild(ta)
-    flashCopied(token)
-  }
-}
-
-function flashCopied(token) {
-  copiedToken.value = token
-  setTimeout(() => { if (copiedToken.value === token) copiedToken.value = null }, 2000)
 }
 
 // Invite modal
@@ -430,6 +435,34 @@ async function saveEdit() {
 }
 
 // Remove client
+async function openPasskeys(c) {
+  passkeyModal.client = c
+  passkeyModal.items = []
+  passkeyModal.loading = true
+  try {
+    const res = await api.get(`/clients/${c.id}/passkeys`)
+    passkeyModal.items = res.data.data
+  } finally {
+    passkeyModal.loading = false
+  }
+}
+
+function closePasskeys() {
+  passkeyModal.client = null
+}
+
+async function revokePasskey(p) {
+  if (!window.confirm(t("clients.revokeConfirm", { name: p.name }))) return
+  passkeyModal.busy = true
+  try {
+    await api.delete(`/clients/${passkeyModal.client.id}/passkeys/${p.id}`)
+    passkeyModal.items = passkeyModal.items.filter((x) => x.id !== p.id)
+    passkeyModal.client.passkeys_count = passkeyModal.items.length
+  } finally {
+    passkeyModal.busy = false
+  }
+}
+
 function confirmRemove(c) {
   removing.value = c
 }

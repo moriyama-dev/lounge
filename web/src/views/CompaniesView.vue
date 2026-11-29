@@ -98,13 +98,6 @@
                     {{ inviteStatusLabel(inv) }}
                   </span>
                 </div>
-                <div v-if="!inv.accepted_at && !inv.is_expired" class="mt-2 flex items-center gap-2">
-                  <span class="text-xs text-gray-400 font-mono truncate flex-1">{{ inviteUrlFor(inv) }}</span>
-                  <button @click="copyText(inviteUrlFor(inv), inv.id)"
-                    class="text-xs text-indigo-600 hover:underline whitespace-nowrap">
-                    {{ copiedId === inv.id ? t("companies.copied") : t("companies.copy") }}
-                  </button>
-                </div>
                 <div class="text-xs text-gray-400 mt-1">
                   {{ t("companies.expires") }}: {{ formatDate(inv.expires_at) }}
                   <span v-if="inv.accepted_at"> · {{ t("companies.acceptedLabel") }}: {{ formatDate(inv.accepted_at) }}</span>
@@ -178,13 +171,8 @@
           </div>
         </div>
         <div v-else class="space-y-4">
-          <p class="text-sm text-gray-600">{{ t("projects.shareLink") }} <strong>{{ t("projects.expires") }}</strong></p>
-          <div class="bg-gray-50 border rounded-lg p-3 break-all text-sm font-mono text-gray-800">{{ inviteUrl }}</div>
+          <InviteLinkPanel :url="inviteUrl" />
           <div class="flex gap-3">
-            <button @click="copyInviteUrl"
-              class="flex-1 border border-indigo-600 text-indigo-600 py-2 rounded-lg hover:bg-indigo-50">
-              {{ copied ? t("projects.copied") : t("projects.copyLink") }}
-            </button>
             <button @click="closeInviteModal"
               class="flex-1 bg-indigo-600 text-white py-2 rounded-lg hover:bg-indigo-700">{{ t("projects.done") }}</button>
           </div>
@@ -198,6 +186,7 @@
 import { ref, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
+import InviteLinkPanel from '../components/InviteLinkPanel.vue'
 import { activeDateLocale } from '../i18n'
 
 const { t } = useI18n()
@@ -216,8 +205,6 @@ const inviteEmail = ref('')
 const inviteUrl = ref('')
 const inviteLoading = ref(false)
 const inviteError = ref('')
-const copied = ref(false)
-const copiedId = ref(null)
 
 const form = ref({ name: '', slug: '', website: '', timezone: 'America/Toronto' })
 const timezones = [
@@ -294,7 +281,6 @@ function openInvite(c) {
   inviteEmail.value = ''
   inviteUrl.value = ''
   inviteError.value = ''
-  copied.value = false
   showInviteModal.value = true
 }
 
@@ -322,52 +308,11 @@ function inviteUrlForToken(token) {
   return window.location.origin + '/invite/' + token
 }
 
-function inviteUrlFor(inv) {
-  return inviteUrlForToken(inv.token)
-}
-
-async function copyToClipboard(text) {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch (e) { /* fall through */ }
-  // Fallback for non-secure (http) contexts
-  try {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.focus()
-    ta.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(ta)
-    return ok
-  } catch (e) {
-    return false
-  }
-}
-
-async function copyInviteUrl() {
-  await copyToClipboard(inviteUrl.value)
-  copied.value = true
-  setTimeout(() => { copied.value = false }, 2000)
-}
-
-async function copyText(text, id) {
-  await copyToClipboard(text)
-  copiedId.value = id
-  setTimeout(() => { copiedId.value = null }, 2000)
-}
-
 function closeInviteModal() {
   showInviteModal.value = false
   inviteUrl.value = ''
   inviteEmail.value = ''
   inviteError.value = ''
-  copied.value = false
 }
 
 function inviteStatusLabel(inv) {

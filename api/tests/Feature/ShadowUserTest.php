@@ -244,11 +244,10 @@ class ShadowUserTest extends TestCase
             ->assertCreated()
             ->json('token');
 
-        $this->postJson("/invitations/{$token}/accept", [
+        // 招待はパスキーで登録する。名前とメールは1往復目（options）で確かめる。
+        $this->postJson("/invitations/{$token}/passkey/options", [
             'name' => 'Impostor',
             'email' => 'shadow+1@takumi.ca',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
         ])->assertStatus(422)->assertJsonValidationErrors('email');
     }
 }

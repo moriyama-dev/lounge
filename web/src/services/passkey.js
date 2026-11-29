@@ -100,3 +100,12 @@ export async function registerPasskey() {
   const { data } = await api.post("/passkeys", { ceremony: start.ceremony, credential: attestationJSON(cred) })
   return data.data
 }
+
+// 招待リンクから参加する。1往復目で名前とメールを確かめ（誤りは 422 で返る）、
+// 端末でパスキーを作り、2往復目でアカウントができる。ボタンのタップから呼ぶこと。
+export async function joinWithPasskey(token, name, email) {
+  const { data: start } = await api.post(`/invitations/${token}/passkey/options`, { name, email })
+  const cred = await navigator.credentials.create({ publicKey: creationOptions(start.publicKey) })
+  const { data } = await api.post(`/invitations/${token}/accept`, { ceremony: start.ceremony, credential: attestationJSON(cred) })
+  return data
+}

@@ -116,13 +116,8 @@
         </div>
 
         <div v-else class="space-y-4">
-          <p class="text-sm text-gray-600">{{ t("projects.shareLink") }} <strong>{{ t("projects.expires") }}</strong></p>
-          <div class="bg-gray-50 border rounded-lg p-3 break-all text-sm text-gray-800 font-mono">{{ inviteUrl }}</div>
+          <InviteLinkPanel :url="inviteUrl" />
           <div class="flex gap-3">
-            <button @click="copyInviteUrl"
-              class="flex-1 border border-indigo-600 text-indigo-600 py-2 rounded-lg hover:bg-indigo-50">
-              {{ copied ? t('projects.copied') : t('projects.copyLink') }}
-            </button>
             <button @click="closeInviteModal"
               class="flex-1 bg-indigo-600 text-white py-2 rounded-lg hover:bg-indigo-700">
               {{ t("projects.done") }}
@@ -141,6 +136,7 @@ import api from "../api"
 import { useAuthStore } from "../stores/auth"
 import StatusBadge from "../components/StatusBadge.vue"
 import ProgressMeter from "../components/ProgressMeter.vue"
+import InviteLinkPanel from "../components/InviteLinkPanel.vue"
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -160,7 +156,6 @@ const inviteEmail = ref("")
 const inviteUrl = ref("")
 const inviteLoading = ref(false)
 const inviteError = ref("")
-const copied = ref(false)
 
 const grouped = computed(() => {
   const g = {}
@@ -229,38 +224,11 @@ async function generateInvite() {
   }
 }
 
-async function copyToClipboard(text) {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch (e) { /* fall through */ }
-  try {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.focus(); ta.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(ta)
-    return ok
-  } catch (e) { return false }
-}
-
-async function copyInviteUrl() {
-  await copyToClipboard(inviteUrl.value)
-  copied.value = true
-  setTimeout(() => { copied.value = false }, 2000)
-}
-
 function closeInviteModal() {
   showInviteModal.value = false
   inviteUrl.value = ""
   inviteEmail.value = ""
   inviteCompanyId.value = ""
   inviteError.value = ""
-  copied.value = false
 }
 </script>

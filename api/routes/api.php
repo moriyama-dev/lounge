@@ -54,6 +54,7 @@ Route::middleware('throttle:passkey-login')->group(function () {
     Route::post('/auth/passkey', [PasskeyController::class, 'login']);
 });
 Route::get('/invitations/{token}', [InvitationController::class, 'show'])->middleware('throttle:invite');
+Route::post('/invitations/{token}/passkey/options', [InvitationController::class, 'passkeyOptions'])->middleware('throttle:invite');
 Route::post('/invitations/{token}/accept', [InvitationController::class, 'accept'])->middleware('throttle:invite');
 
 /*
@@ -213,6 +214,9 @@ Route::middleware(['auth:sanctum', 'shadow'])->group(function () {
         Route::get('/clients', [ClientController::class, 'index']);
         Route::put('/clients/{user}', [ClientController::class, 'update']);
         Route::delete('/clients/{user}', [ClientController::class, 'destroy']);
+        // 顧客のパスキーの一覧と取り消し（紛失・盗難・退職など）。
+        Route::get('/clients/{user}/passkeys', [ClientController::class, 'passkeys']);
+        Route::delete('/clients/{user}/passkeys/{passkey}', [ClientController::class, 'revokePasskey']);
     });
 
     /*

@@ -73,6 +73,10 @@ return [
         'title' => '推薦文が取り下げられました',
         'body' => ':company_name：:excerpt',
     ],
+    'invitation_accepted' => [
+        'title' => '招待から新しい顧客が登録しました',
+        'body' => ':company_name の :actor_name（:email）',
+    ],
     'referral_received' => [
         'title' => 'ご紹介が届きました',
         'body' => ':company_name から「:referred_name」',

@@ -183,6 +183,7 @@ function notifPath(n) {
   if (n.type.startsWith('subscription_')) {
     return '/billing?tab=Subscriptions'
   }
+  if (n.type === 'invitation_accepted') return '/clients'
   // 依頼キュー。PushNotifier::url と揃える。
   if (n.type.startsWith('request_')) return '/requests/' + d.request_id
   if (n.type.startsWith('queue_')) return '/requests?company=' + d.company_id
@@ -211,6 +212,7 @@ function notifMessage(n) {
       : t('notif.taskRejected', { title: d.task_title })
   }
   if (n.type === 'invoice_sent') return t('notif.invoiceSent', { number: d.invoice_number })
+  if (n.type === 'invitation_accepted') return t('notif.invitationAccepted', { company: d.company_name, name: d.actor_name })
   if (n.type === 'call_scheduled') {
     return t('notif.callScheduled', { host: d.host_name, at: formatDate(d.scheduled_at) })
   }

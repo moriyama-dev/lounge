@@ -11,9 +11,15 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    // ログインの試み自体の 401（パスワード違い・パスキーの検証失敗）は、画面に理由を出すので再読み込みしない。
+    // セッション切れの 401 だけを扱う。次の 401 は無視する（再読み込みしない）:
+    //  - ログインの試み自体（パスワード違い・パスキーの検証失敗）… 画面に理由を出すため
+    //  - 今のトークンではない要求（ログアウト直後に戻ってきた定期取得など）… 再読み込みで
+    //    パスキーの認証画面を中断させたり、直後に入り直した新しいトークンを消したりしないため
     const isLoginAttempt = /^\/auth\/(login|passkey)/.test(err.config?.url || "")
-    if (err.response?.status === 401 && !isLoginAttempt) {
+    const sent = String(err.config?.headers?.Authorization || "")
+    const current = localStorage.getItem("token")
+    const staleSession = !current || sent !== `Bearer ${current}`
+    if (err.response?.status === 401 && !isLoginAttempt && !staleSession) {
       localStorage.removeItem("token")
       window.location.href = "/login"
     }
