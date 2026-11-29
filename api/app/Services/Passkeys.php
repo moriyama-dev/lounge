@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Invitation;
 use App\Models\Passkey;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -55,27 +56,31 @@ class Passkeys
     /** 登録の options。excludeCredentials で、同じ端末への二重登録を端末側で止めてもらう。 */
     public function creationOptions(User $user): array
     {
-        $options = PublicKeyCredentialCreationOptions::create(
-            rp: PublicKeyCredentialRpEntity::create(config('webauthn.rp_name'), $this->rpId()),
-            user: PublicKeyCredentialUserEntity::create($user->email, $this->userHandle($user), $user->name),
-            challenge: random_bytes(32),
-            pubKeyCredParams: array_map(fn ($alg) => PublicKeyCredentialParameters::createPk($alg), self::ALGORITHMS),
-            // residentKey=required … メール入力なしでログインできる（端末がアカウントを覚える）
-            // userVerification=required … 毎回、生体認証か端末のパスコードを求める
-            authenticatorSelection: AuthenticatorSelectionCriteria::create(
-                null,
-                AuthenticatorSelectionCriteria::USER_VERIFICATION_REQUIREMENT_REQUIRED,
-                AuthenticatorSelectionCriteria::RESIDENT_KEY_REQUIREMENT_REQUIRED,
-            ),
-            attestation: PublicKeyCredentialCreationOptions::ATTESTATION_CONVEYANCE_PREFERENCE_NONE,
-            excludeCredentials: $user->passkeys()->get()->map(fn (Passkey $p) => PublicKeyCredentialDescriptor::create(
-                PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
-                self::b64urlDecode($p->credential_id),
-            ))->all(),
-            timeout: config('webauthn.timeout'),
-        );
+        $excludes = $user->passkeys()->get()->map(fn (Passkey $p) => PublicKeyCredentialDescriptor::create(
+            PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
+            self::b64urlDecode($p->credential_id),
+        ))->all();
+
+        $options = $this->buildCreationOptions($this->userHandle($user), $user->email, $user->name, $excludes);
 
         return $this->startCeremony('create', $options, $user->id);
+    }
+
+    /**
+     * 招待リンクからの登録の options。まだユーザーが無いので、ユーザー識別子（handle）を
+     * ここで作り、名前・メール・招待と一緒に ceremony に覚えておく（受諾時にその値でユーザーを作る）。
+     */
+    public function creationOptionsForInvitation(Invitation $invitation, string $name, string $email): array
+    {
+        $handle = random_bytes(32);
+        $options = $this->buildCreationOptions($handle, $email, $name, []);
+
+        return $this->startCeremony('invite', $options, null, [
+            'invitation_id' => $invitation->id,
+            'handle' => self::b64urlEncode($handle),
+            'name' => $name,
+            'email' => $email,
+        ]);
     }
 
     /**
@@ -85,21 +90,40 @@ class Passkeys
      */
     public function register(User $user, string $ceremony, array $credential, ?string $name): Passkey
     {
-        $options = $this->finishCeremony($ceremony, 'create', PublicKeyCredentialCreationOptions::class, $user->id);
-        $publicKeyCredential = $this->loadCredential($credential);
-        $response = $publicKeyCredential->response;
+        $saved = $this->finishCeremony($ceremony, 'create', $user->id);
+        $record = $this->verifyRegistration($saved, $credential);
 
-        if (! $response instanceof AuthenticatorAttestationResponse) {
-            throw new PasskeyException('Not a registration response.');
+        return $this->savePasskey($user, $record, $name);
+    }
+
+    /**
+     * 招待リンクからの登録の検証。ユーザーはまだ作らない（受諾の一度きりの判定と一緒に、
+     * 呼び出し側がトランザクションの中で作る）。
+     *
+     * @return array{record: CredentialRecord, name: string, email: string, handle: string}
+     *
+     * @throws PasskeyException
+     */
+    public function verifyInvitationRegistration(Invitation $invitation, string $ceremony, array $credential): array
+    {
+        $saved = $this->finishCeremony($ceremony, 'invite', null);
+
+        // 別の招待のために作った ceremony は使わせない。
+        if (($saved['invitation_id'] ?? null) !== $invitation->id) {
+            throw new PasskeyException('The request expired. Please try again.');
         }
 
-        try {
-            $record = AuthenticatorAttestationResponseValidator::create($this->ceremonySteps()->creationCeremony())
-                ->check($response, $options, self::rpIdOf($options));
-        } catch (Throwable $e) {
-            throw $this->rejected('registration', $e);
-        }
+        return [
+            'record' => $this->verifyRegistration($saved, $credential),
+            'name' => $saved['name'],
+            'email' => $saved['email'],
+            'handle' => $saved['handle'],
+        ];
+    }
 
+    /** @throws PasskeyException */
+    public function savePasskey(User $user, CredentialRecord $record, ?string $name): Passkey
+    {
         try {
             return $user->passkeys()->create([
                 'credential_id_hash' => Passkey::hashId($record->publicKeyCredentialId),
@@ -111,6 +135,44 @@ class Passkeys
         } catch (QueryException $e) {
             // 一意制約。同じ credential が別の行（別のユーザーを含む）に既にある。
             throw new PasskeyException('This passkey is already registered.', previous: $e);
+        }
+    }
+
+    private function buildCreationOptions(string $handle, string $email, string $name, array $excludes): PublicKeyCredentialCreationOptions
+    {
+        return PublicKeyCredentialCreationOptions::create(
+            rp: PublicKeyCredentialRpEntity::create(config('webauthn.rp_name'), $this->rpId()),
+            user: PublicKeyCredentialUserEntity::create($email, $handle, $name),
+            challenge: random_bytes(32),
+            pubKeyCredParams: array_map(fn ($alg) => PublicKeyCredentialParameters::createPk($alg), self::ALGORITHMS),
+            // residentKey=required … メール入力なしでログインできる（端末がアカウントを覚える）
+            // userVerification=required … 毎回、生体認証か端末のパスコードを求める
+            authenticatorSelection: AuthenticatorSelectionCriteria::create(
+                null,
+                AuthenticatorSelectionCriteria::USER_VERIFICATION_REQUIREMENT_REQUIRED,
+                AuthenticatorSelectionCriteria::RESIDENT_KEY_REQUIREMENT_REQUIRED,
+            ),
+            attestation: PublicKeyCredentialCreationOptions::ATTESTATION_CONVEYANCE_PREFERENCE_NONE,
+            excludeCredentials: $excludes,
+            timeout: config('webauthn.timeout'),
+        );
+    }
+
+    /** @throws PasskeyException */
+    private function verifyRegistration(array $saved, array $credential): CredentialRecord
+    {
+        $options = $this->serializer()->deserialize($saved['options'], PublicKeyCredentialCreationOptions::class, 'json');
+        $response = $this->loadCredential($credential)->response;
+
+        if (! $response instanceof AuthenticatorAttestationResponse) {
+            throw new PasskeyException('Not a registration response.');
+        }
+
+        try {
+            return AuthenticatorAttestationResponseValidator::create($this->ceremonySteps()->creationCeremony())
+                ->check($response, $options, self::rpIdOf($options));
+        } catch (Throwable $e) {
+            throw $this->rejected('registration', $e);
         }
     }
 
@@ -135,7 +197,11 @@ class Passkeys
      */
     public function authenticate(string $ceremony, array $credential): User
     {
-        $options = $this->finishCeremony($ceremony, 'get', PublicKeyCredentialRequestOptions::class, null);
+        $options = $this->serializer()->deserialize(
+            $this->finishCeremony($ceremony, 'get', null)['options'],
+            PublicKeyCredentialRequestOptions::class,
+            'json'
+        );
         $publicKeyCredential = $this->loadCredential($credential);
         $response = $publicKeyCredential->response;
 
@@ -233,7 +299,7 @@ class Passkeys
 
     // ---------------------------------------------------------------------
 
-    private function startCeremony(string $kind, PublicKeyCredentialCreationOptions|PublicKeyCredentialRequestOptions $options, ?int $userId): array
+    private function startCeremony(string $kind, PublicKeyCredentialCreationOptions|PublicKeyCredentialRequestOptions $options, ?int $userId, array $extra = []): array
     {
         $json = $this->serializer()->serialize($options, 'json', [
             AbstractObjectNormalizer::SKIP_NULL_VALUES => true,
@@ -244,7 +310,7 @@ class Passkeys
             'kind' => $kind,
             'user_id' => $userId,
             'options' => $json,
-        ], config('webauthn.ceremony_ttl'));
+        ] + $extra, config('webauthn.ceremony_ttl'));
 
         return ['ceremony' => $id, 'publicKey' => json_decode($json, true)];
     }
@@ -253,7 +319,7 @@ class Passkeys
      * options を一度だけ取り出す。種類（登録/ログイン）と、登録なら本人であることも確かめる
      * （別のユーザー宛ての ceremony を使って、他人のアカウントにパスキーを足させない）。
      */
-    private function finishCeremony(string $id, string $kind, string $class, ?int $userId): PublicKeyCredentialCreationOptions|PublicKeyCredentialRequestOptions
+    private function finishCeremony(string $id, string $kind, ?int $userId): array
     {
         $saved = Cache::pull(self::CACHE_PREFIX.$id);
 
@@ -261,7 +327,7 @@ class Passkeys
             throw new PasskeyException('The request expired. Please try again.');
         }
 
-        return $this->serializer()->deserialize($saved['options'], $class, 'json');
+        return $saved;
     }
 
     private function loadCredential(array $credential): PublicKeyCredential

@@ -73,6 +73,10 @@ return [
         'title' => 'Testimonial withdrawn',
         'body' => ':company_name: :excerpt',
     ],
+    'invitation_accepted' => [
+        'title' => 'A new client joined from an invitation',
+        'body' => ':actor_name (:email) at :company_name',
+    ],
     'referral_received' => [
         'title' => 'New referral',
         'body' => ':referred_name, from :company_name',

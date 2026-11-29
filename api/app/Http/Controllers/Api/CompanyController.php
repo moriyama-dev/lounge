@@ -70,7 +70,6 @@ class CompanyController extends Controller
                 'email' => $i->email,
                 'expires_at' => $i->expires_at,
                 'accepted_at' => $i->accepted_at,
-                'token' => $i->token,
                 'created_by' => $i->creator?->name,
                 'is_expired' => $i->isExpired(),
             ]),
