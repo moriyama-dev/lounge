@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\PasskeyController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\PushSubscriptionController;
 use App\Http\Controllers\Api\RequestQueueController;
@@ -45,6 +46,13 @@ Route::any('/login', fn () => response()->json(['message' => 'Unauthenticated.']
  * AppServiceProvider::configureRateLimiting for why the keys are what they are.
  */
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+
+// パスキーでのログイン（CLAUDE.md のログイン仕様）。options は乱数を作ってキャッシュに置くだけ、
+// 検証は署名1回なので bcrypt より安いが、未認証の窓口なので天井を付ける。
+Route::middleware('throttle:passkey-login')->group(function () {
+    Route::post('/auth/passkey/options', [PasskeyController::class, 'loginOptions']);
+    Route::post('/auth/passkey', [PasskeyController::class, 'login']);
+});
 Route::get('/invitations/{token}', [InvitationController::class, 'show'])->middleware('throttle:invite');
 Route::post('/invitations/{token}/accept', [InvitationController::class, 'accept'])->middleware('throttle:invite');
 
@@ -61,6 +69,15 @@ Route::post('/stripe/webhook', StripeWebhookController::class)->middleware('thro
 Route::middleware(['auth:sanctum', 'shadow'])->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
     Route::get('/auth/me', [AuthController::class, 'me']);
+
+    // 本人のパスキーの管理。書き込みは Shadow からは 403（shadow ミドルウェア）。
+    Route::get('/passkeys', [PasskeyController::class, 'index']);
+    Route::middleware('throttle:passkeys')->group(function () {
+        Route::post('/passkeys/options', [PasskeyController::class, 'registerOptions']);
+        Route::post('/passkeys', [PasskeyController::class, 'register']);
+        Route::patch('/passkeys/{passkey}', [PasskeyController::class, 'update']);
+        Route::delete('/passkeys/{passkey}', [PasskeyController::class, 'destroy']);
+    });
 
     // Companies (developer only)
     Route::middleware('role:developer')->group(function () {

@@ -25,6 +25,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'webauthn_id',
     ];
 
     protected function casts(): array
@@ -107,5 +108,10 @@ class User extends Authenticatable
     public function pushSubscriptions()
     {
         return $this->hasMany(PushSubscription::class);
+    }
+
+    public function passkeys()
+    {
+        return $this->hasMany(Passkey::class);
     }
 }

@@ -28,6 +28,11 @@ class UserResource extends JsonResource
             ),
             'role' => $this->role,
             'avatar_path' => $this->avatar_path,
+            // ログイン後に「パスキーを登録しませんか」と案内するかの判定用。本人にだけ返す。
+            'has_passkey' => $this->when(
+                $request->user()?->id === $this->id,
+                fn () => $this->passkeys()->exists()
+            ),
         ];
     }
 }
