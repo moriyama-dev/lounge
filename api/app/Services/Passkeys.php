@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Invitation;
 use App\Models\Passkey;
+use App\Models\PasskeyLink;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
@@ -56,12 +57,7 @@ class Passkeys
     /** 登録の options。excludeCredentials で、同じ端末への二重登録を端末側で止めてもらう。 */
     public function creationOptions(User $user): array
     {
-        $excludes = $user->passkeys()->get()->map(fn (Passkey $p) => PublicKeyCredentialDescriptor::create(
-            PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
-            self::b64urlDecode($p->credential_id),
-        ))->all();
-
-        $options = $this->buildCreationOptions($this->userHandle($user), $user->email, $user->name, $excludes);
+        $options = $this->buildCreationOptions($this->userHandle($user), $user->email, $user->name, $this->excludesFor($user));
 
         return $this->startCeremony('create', $options, $user->id);
     }
@@ -81,6 +77,34 @@ class Passkeys
             'name' => $name,
             'email' => $email,
         ]);
+    }
+
+    /**
+     * パスキー追加リンクからの登録の options。ログインしていない人が使うので、ceremony に
+     * リンクの ID も覚えておき、検証時に同じリンクから来たことを確かめる。
+     */
+    public function creationOptionsForLink(PasskeyLink $link): array
+    {
+        $user = $link->user;
+        $options = $this->buildCreationOptions($this->userHandle($user), $user->email, $user->name, $this->excludesFor($user));
+
+        return $this->startCeremony('link', $options, $user->id, ['link_id' => $link->id]);
+    }
+
+    /**
+     * パスキー追加リンクからの登録の検証。保存は呼び出し側が、一度きりの判定と一緒に行う。
+     *
+     * @throws PasskeyException
+     */
+    public function verifyLinkRegistration(PasskeyLink $link, string $ceremony, array $credential): CredentialRecord
+    {
+        $saved = $this->finishCeremony($ceremony, 'link', $link->user_id);
+
+        if (($saved['link_id'] ?? null) !== $link->id) {
+            throw new PasskeyException('The request expired. Please try again.');
+        }
+
+        return $this->verifyRegistration($saved, $credential);
     }
 
     /**
@@ -136,6 +160,15 @@ class Passkeys
             // 一意制約。同じ credential が別の行（別のユーザーを含む）に既にある。
             throw new PasskeyException('This passkey is already registered.', previous: $e);
         }
+    }
+
+    /** 登録済みのパスキー。excludeCredentials に渡し、同じ端末への二重登録を端末側で止めてもらう。 */
+    private function excludesFor(User $user): array
+    {
+        return $user->passkeys()->get()->map(fn (Passkey $p) => PublicKeyCredentialDescriptor::create(
+            PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
+            self::b64urlDecode($p->credential_id),
+        ))->all();
     }
 
     private function buildCreationOptions(string $handle, string $email, string $name, array $excludes): PublicKeyCredentialCreationOptions

@@ -77,6 +77,10 @@ return [
         'title' => 'A new client joined from an invitation',
         'body' => ':actor_name (:email) at :company_name',
     ],
+    'passkey_link_used' => [
+        'title' => 'A passkey link was used',
+        'body' => 'A passkey was added to :actor_name (:email)',
+    ],
     'referral_received' => [
         'title' => 'New referral',
         'body' => ':referred_name, from :company_name',

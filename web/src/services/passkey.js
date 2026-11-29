@@ -109,3 +109,16 @@ export async function joinWithPasskey(token, name, email) {
   const { data } = await api.post(`/invitations/${token}/accept`, { ceremony: start.ceremony, credential: attestationJSON(cred) })
   return data
 }
+
+// パスキー追加リンク（復旧）から、既存のアカウントにこの端末のパスキーを足す。成功したらログイン済みになる。
+export async function addPasskeyWithLink(token) {
+  const { data: start } = await api.post(`/passkey-links/${token}/options`)
+  const cred = await navigator.credentials.create({ publicKey: creationOptions(start.publicKey) })
+  const { data } = await api.post(`/passkey-links/${token}`, { ceremony: start.ceremony, credential: attestationJSON(cred) })
+  return data
+}
+
+// 端末に同じアカウントのパスキーが既にある（excludeCredentials に当たった）。
+export function alreadyOnDevice(e) {
+  return e?.name === "InvalidStateError"
+}

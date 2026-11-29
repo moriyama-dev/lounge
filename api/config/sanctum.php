@@ -50,10 +50,14 @@ return [
     |
     */
 
-    // 2週間。漏れたトークンが永久に使える状態を避けるための上限で、
-    // 期限切れの影響は「再ログインが要る」だけ。
-    // 期限切れの行は `php artisan sanctum:prune-expired` で掃除できる。
-    'expiration' => 60 * 24 * 14,
+    // ログイン状態は「使うたびに延びる」（App\Models\PersonalAccessToken）。
+    //  - idle_days … 使われないまま、この日数が過ぎたら切れる（使うたびに今から数え直す）
+    //  - expiration … 使い続けていても、発行からこの分数で必ず切れる上限（漏れたトークンが
+    //    永久に使える状態を避ける）。切れたらパスキーで入り直すだけ。
+    // 期限切れの行は routes/console.php の日次の sanctum:prune-expired で掃除する。
+    'idle_days' => (int) env('SESSION_IDLE_DAYS', 30),
+
+    'expiration' => 60 * 24 * (int) env('SESSION_MAX_DAYS', 365),
 
     /*
     |--------------------------------------------------------------------------

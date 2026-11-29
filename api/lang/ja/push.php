@@ -77,6 +77,10 @@ return [
         'title' => '招待から新しい顧客が登録しました',
         'body' => ':company_name の :actor_name（:email）',
     ],
+    'passkey_link_used' => [
+        'title' => 'パスキー追加リンクが使われました',
+        'body' => ':actor_name（:email）にパスキーが追加されました',
+    ],
     'referral_received' => [
         'title' => 'ご紹介が届きました',
         'body' => ':company_name から「:referred_name」',

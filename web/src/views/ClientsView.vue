@@ -135,7 +135,7 @@
 
     <!-- ── Passkeys Modal（顧客のパスキーの一覧と取り消し） ── -->
     <div v-if="passkeyModal.client" class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div class="bg-white rounded-xl shadow-xl w-full max-w-md">
+      <div class="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
         <div class="px-6 py-4 border-b flex justify-between items-center">
           <h2 class="text-lg font-semibold text-gray-800">{{ t("clients.passkeysTitle", { name: passkeyModal.client.name }) }}</h2>
           <button @click="closePasskeys" class="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
@@ -162,6 +162,32 @@
               </button>
             </li>
           </ul>
+        </div>
+
+        <!-- パスキー追加リンク（どの端末でも入れなくなったとき。新規の招待とは別物） -->
+        <div v-if="!passkeyModal.loading" class="px-6 py-5 border-t space-y-3">
+          <h3 class="text-sm font-semibold text-gray-800">🔗 {{ t("clients.linkTitle") }}</h3>
+          <InviteLinkPanel v-if="passkeyModal.linkToken" :url="passkeyLinkUrl(passkeyModal.linkToken)" kind="recovery" />
+          <template v-else>
+            <p class="text-xs text-gray-500">{{ t("clients.linkLead") }}</p>
+            <div v-if="passkeyModal.pendingLink" class="text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-2 flex items-center gap-2">
+              <span class="flex-1">{{ t("clients.linkPending", { date: formatDate(passkeyModal.pendingLink.expires_at) }) }}</span>
+              <button @click="cancelPasskeyLink" :disabled="passkeyModal.busy" class="underline font-semibold disabled:opacity-50">{{ t("clients.linkCancel") }}</button>
+            </div>
+            <label class="flex items-start gap-2 text-sm text-gray-700">
+              <input v-model="passkeyModal.revokeExisting" type="checkbox" class="mt-1" />
+              <span>
+                {{ t("clients.linkRevoke") }}
+                <span class="block text-xs text-gray-400">{{ t("clients.linkRevokeHelp") }}</span>
+              </span>
+            </label>
+            <p v-if="passkeyModal.error" class="text-sm text-red-500">{{ passkeyModal.error }}</p>
+            <button @click="issuePasskeyLink" :disabled="passkeyModal.busy"
+              :class="passkeyModal.revokeExisting ? 'border-red-300 text-red-700 hover:bg-red-50' : 'border-indigo-300 text-indigo-700 hover:bg-indigo-50'"
+              class="w-full text-sm border px-3 py-2 rounded-lg disabled:opacity-50 cursor-pointer">
+              {{ t("clients.linkIssue") }}
+            </button>
+          </template>
         </div>
       </div>
     </div>
@@ -305,7 +331,10 @@ const inviteModal = reactive({
   generatedToken: null,
 })
 
-const passkeyModal = reactive({ client: null, items: [], loading: false, busy: false })
+const passkeyModal = reactive({
+  client: null, items: [], loading: false, busy: false,
+  pendingLink: null, revokeExisting: false, linkToken: null, error: null,
+})
 const editModal = reactive({
   open: false,
   client: null,
@@ -436,12 +465,12 @@ async function saveEdit() {
 
 // Remove client
 async function openPasskeys(c) {
-  passkeyModal.client = c
-  passkeyModal.items = []
+  Object.assign(passkeyModal, { client: c, items: [], pendingLink: null, revokeExisting: false, linkToken: null, error: null })
   passkeyModal.loading = true
   try {
     const res = await api.get(`/clients/${c.id}/passkeys`)
     passkeyModal.items = res.data.data
+    passkeyModal.pendingLink = res.data.pending_link
   } finally {
     passkeyModal.loading = false
   }
@@ -458,6 +487,40 @@ async function revokePasskey(p) {
     await api.delete(`/clients/${passkeyModal.client.id}/passkeys/${p.id}`)
     passkeyModal.items = passkeyModal.items.filter((x) => x.id !== p.id)
     passkeyModal.client.passkeys_count = passkeyModal.items.length
+  } finally {
+    passkeyModal.busy = false
+  }
+}
+
+function passkeyLinkUrl(token) {
+  return `${window.location.origin}/passkey-link/${token}`
+}
+
+async function issuePasskeyLink() {
+  const c = passkeyModal.client
+  if (passkeyModal.revokeExisting
+    && !window.confirm(t("clients.linkRevokeConfirm", { name: c.name, count: passkeyModal.items.length }))) return
+  passkeyModal.busy = true
+  passkeyModal.error = null
+  try {
+    const res = await api.post(`/clients/${c.id}/passkey-links`, { revoke_existing: passkeyModal.revokeExisting })
+    passkeyModal.linkToken = res.data.token
+    if (res.data.revoked_existing) {
+      passkeyModal.items = []
+      c.passkeys_count = 0
+    }
+  } catch {
+    passkeyModal.error = t("clients.linkFailed")
+  } finally {
+    passkeyModal.busy = false
+  }
+}
+
+async function cancelPasskeyLink() {
+  passkeyModal.busy = true
+  try {
+    await api.delete(`/clients/${passkeyModal.client.id}/passkey-links`)
+    passkeyModal.pendingLink = null
   } finally {
     passkeyModal.busy = false
   }

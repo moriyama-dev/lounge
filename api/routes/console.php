@@ -1,8 +1,11 @@
 <?php
 
 use App\Models\CallSignal;
+use App\Models\PasskeyLink;
 use App\Models\Subscription;
+use App\Models\User;
 use App\Services\LoginLockout;
+use App\Services\PasskeyRecovery;
 use App\Services\ShadowUsers;
 use App\Services\StripeBilling;
 use App\Services\SubscriptionSync;
@@ -64,6 +67,9 @@ Artisan::command('subscriptions:sync', function (StripeBilling $stripe, Subscrip
     }
 })->purpose('Re-sync subscriptions and their invoices from Stripe');
 
+// 期限の切れたログイン（トークン）の行を消す。消さなくても使えないので、容量だけの話。
+Schedule::command('sanctum:prune-expired', ['--hours' => 24])->dailyAt('04:45')->name('prune-tokens')->withoutOverlapping();
+
 Schedule::command('subscriptions:sync')->dailyAt('05:00')->name('subscriptions-sync')->withoutOverlapping();
 
 // Web Push の VAPID 鍵を作る。出力された3行を、設置先の .env（env.production / env.demo）に貼る。
@@ -99,3 +105,34 @@ Artisan::command('auth:unlock {email}', function (LoginLockout $lockout, string 
     $lockout->clear($lockout->bucketFor($email));
     $this->line("unlocked: {$email}");
 })->purpose('Clear the failed-login lockout for an email address');
+
+/*
+ * パスキー追加リンクを発行する（/home/yoshi/CLAUDE.md のログイン仕様「復旧」）。
+ * developer 本人が全部の端末で締め出されたときの非常口。本番サーバーに SSH で入って実行し、
+ * 表示されたリンクを自分のスマホで開く。リンクは画面に1回だけ出る（DB にはハッシュだけ）。
+ *   --hours=1   リンクの有効期間（既定 1 時間。すぐ使う前提なので短く）
+ *   --revoke    今のパスキーとログイン中のセッションを全部無効にする（端末の紛失・盗難のとき）
+ */
+Artisan::command('passkey:link {email} {--hours=1} {--revoke}', function (string $email) {
+    $user = User::whereRaw('LOWER(email) = ?', [mb_strtolower(trim($email))])->first();
+
+    if (! $user || $user->isShadow()) {
+        $this->error("no such user: {$email}");
+
+        return 1;
+    }
+
+    $hours = max(1, min(PasskeyLink::TTL_HOURS, (int) $this->option('hours')));
+    $revoke = (bool) $this->option('revoke');
+
+    if ($revoke && ! $this->confirm("Remove all {$user->passkeys()->count()} passkey(s) of {$user->email} and end their sessions?")) {
+        return 1;
+    }
+
+    [$link, $token] = app(PasskeyRecovery::class)->issue($user, null, $hours, $revoke);
+
+    $this->line("user:    {$user->email} ({$user->role})");
+    $this->line('expires: '.$link->expires_at->timezone('America/Toronto')->format('Y-m-d H:i T'));
+    $this->line('link:    '.PasskeyLink::url($token));
+    $this->warn('Open it on your phone. It works once, and is not shown again.');
+})->purpose('Issue a one-time link that adds a passkey to an existing account (account recovery)');

@@ -5,6 +5,7 @@ const routes = [
   { path: '/', redirect: '/dashboard' },
   { path: '/login', component: () => import('../views/LoginView.vue'), meta: { guest: true } },
   { path: '/invite/:token', component: () => import('../views/InviteView.vue') },
+  { path: '/passkey-link/:token', component: () => import('../views/PasskeyLinkView.vue') },
   { path: '/dashboard', component: () => import('../views/DashboardView.vue'), meta: { auth: true, role: 'developer' } },
   { path: '/companies', component: () => import('../views/CompaniesView.vue'), meta: { auth: true, role: 'developer' } },
   { path: '/clients', component: () => import('../views/ClientsView.vue'), meta: { auth: true, role: 'developer' } },

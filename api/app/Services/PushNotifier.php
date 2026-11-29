@@ -58,6 +58,8 @@ class PushNotifier
         'subscription_payment_failed' => 'subscription',
         // 招待リンクから新しい顧客が登録した。安全上の知らせなので、分類の設定に関係なく送る。
         'invitation_accepted' => null,
+        // パスキー追加リンクが使われた。本人の知らない追加に気づけるよう、設定に関係なく送る。
+        'passkey_link_used' => null,
         // 設定画面の「テスト通知」。分類の設定に関係なく送る。
         'test' => null,
     ];
@@ -178,7 +180,7 @@ class PushNotifier
             str_starts_with($type, 'testimonial_') || $type === 'referral_received' => '/feedback',
             $type === 'call_incoming' => "/projects/{$project}/calls/".($data['call_id'] ?? ''),
             str_starts_with($type, 'subscription_') => '/billing?tab=Subscriptions',
-            $type === 'invitation_accepted' => '/clients',
+            $type === 'invitation_accepted', $type === 'passkey_link_used' => '/clients',
             $type === 'test' => '/settings/notifications',
             $project !== null => "/projects/{$project}",
             default => '/',
