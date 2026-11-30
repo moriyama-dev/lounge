@@ -24,7 +24,7 @@ class PasskeyLinkController extends Controller
 
     public function store(Request $request, User $user)
     {
-        if ($user->role !== 'client' || $user->isShadow()) {
+        if ($user->role !== 'client') {
             return response()->json(['message' => 'Not found'], 404);
         }
 
@@ -122,7 +122,7 @@ class PasskeyLinkController extends Controller
     /** 存在しない・使用済み・期限切れのリンクへの応答。使えるなら null。 */
     private function unusable(?PasskeyLink $link)
     {
-        if (! $link || ! $link->user || $link->user->isShadow()) {
+        if (! $link || ! $link->user) {
             return response()->json(['message' => 'Not found.'], 404);
         }
         if ($link->isUsed()) {

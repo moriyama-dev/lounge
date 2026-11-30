@@ -548,8 +548,12 @@ export default {
   demo: {
     banner: "デモ環境です — サンプルデータは定期的にリセットされます",
   },
-  shadow: {
-    readOnly: "閲覧専用（Shadow）のため、この操作はできません",
+  viewAs: {
+    button: "👁 この顧客として見る",
+    banner: "{name} さんの画面を表示中（閲覧専用・最長 2 時間）",
+    exit: "元に戻る",
+    readOnly: "閲覧専用のため、この操作はできません",
+    failed: "表示を切り替えられませんでした。もう一度お試しください。",
   },
   passkeys: {
     title: "パスキー（ログイン）",

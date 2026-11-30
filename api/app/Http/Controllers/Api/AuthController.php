@@ -6,13 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\LoginLockout;
-use App\Services\ShadowUsers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class AuthController extends Controller
 {
-    public function login(Request $request, LoginLockout $lockout, ShadowUsers $shadows)
+    public function login(Request $request, LoginLockout $lockout)
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
@@ -27,9 +26,7 @@ class AuthController extends Controller
                 ->header('Retry-After', (string) $wait);
         }
 
-        $user = $shadows->isShadowAddress($credentials['email'])
-            ? $shadows->attempt($credentials['email'], $credentials['password'])
-            : $this->attempt($credentials);
+        $user = $this->attempt($credentials);
 
         if (! $user) {
             if ($counted) {
@@ -41,13 +38,9 @@ class AuthController extends Controller
 
         $lockout->clear($bucket);
 
-        // Shadow のトークンは Shadow の行に発行し、画面には元ユーザーを返す
-        // （以後の扱いは ActAsShadowedUser）。
-        $token = $user->createToken($user->isShadow() ? 'shadow' : 'api-token')->plainTextToken;
-
         return response()->json([
-            'token' => $token,
-            'user' => new UserResource($user->isShadow() ? $user->original : $user),
+            'token' => $user->createToken('api-token')->plainTextToken,
+            'user' => new UserResource($user),
         ]);
     }
 
@@ -62,12 +55,7 @@ class AuthController extends Controller
             return null;
         }
 
-        // Shadow の行はランダムなパスワードを持つので、ここを通ることはない。念のため型でも弾く。
-        if (! Auth::attempt($credentials) || Auth::user()->isShadow()) {
-            return null;
-        }
-
-        return Auth::user();
+        return Auth::attempt($credentials) ? Auth::user() : null;
     }
 
     public function logout(Request $request)

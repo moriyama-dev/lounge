@@ -30,7 +30,6 @@ class PasskeyTest extends TestCase
         config([
             'webauthn.rp_id' => 'lounge.test',
             'webauthn.origins' => ['https://lounge.test'],
-            'shadow.password' => 'shadow-secret-for-tests',
         ]);
 
         $this->device = new SoftwareAuthenticator;
@@ -366,14 +365,13 @@ class PasskeyTest extends TestCase
         $this->assertSame(1, Passkey::count());
     }
 
-    public function test_a_shadow_session_cannot_add_a_passkey_to_the_customer(): void
+    public function test_viewing_as_a_client_cannot_add_a_passkey_to_the_customer(): void
     {
+        $developer = User::factory()->developer()->create();
         $client = User::factory()->client()->create();
 
-        $token = $this->postJson('/auth/login', [
-            'email' => 'shadow+'.$client->id.'@takumi.ca',
-            'password' => 'shadow-secret-for-tests',
-        ])->assertOk()->json('token');
+        $token = $this->withToken($developer->createToken('api-token')->plainTextToken)->postJson("/clients/{$client->id}/view-as")
+            ->assertCreated()->json('token');
 
         $this->app['auth']->forgetGuards();
         $this->withToken($token)->postJson('/passkeys/options')->assertForbidden();

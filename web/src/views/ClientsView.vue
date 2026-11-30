@@ -75,6 +75,11 @@
               :class="c.passkeys_count ? 'text-emerald-700 border-emerald-200 hover:bg-emerald-50' : 'text-amber-700 border-amber-200 hover:bg-amber-50'">
               🔑 {{ c.passkeys_count ? t("clients.passkeysCount", { count: c.passkeys_count }) : t("clients.noPasskey") }}
             </button>
+            <!-- この顧客として見る（閲覧専用。顧客と全く同じ画面になる） -->
+            <button @click="viewAsClient(c)" :disabled="viewAsLoading === c.id"
+              class="text-xs text-indigo-700 border border-indigo-200 hover:bg-indigo-50 px-2 py-1.5 rounded-lg transition whitespace-nowrap cursor-pointer disabled:opacity-50">
+              {{ t("viewAs.button") }}
+            </button>
             <button @click="openEditModal(c)"
               class="text-xs text-gray-500 hover:text-indigo-600 border border-gray-200 hover:border-indigo-300 px-2 py-1.5 rounded-lg transition">
               {{ t("common.edit") }}
@@ -306,11 +311,16 @@
 <script setup>
 import { ref, computed, onMounted, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import api from '../api'
+import { useAuthStore } from '../stores/auth'
 import InviteLinkPanel from '../components/InviteLinkPanel.vue'
 import { activeDateLocale } from '../i18n'
 
 const { t } = useI18n()
+const router = useRouter()
+const auth = useAuthStore()
+const viewAsLoading = ref(null)
 const clients = ref([])
 const pendingInvites = ref([])
 const companies = ref([])
@@ -523,6 +533,18 @@ async function cancelPasskeyLink() {
     passkeyModal.pendingLink = null
   } finally {
     passkeyModal.busy = false
+  }
+}
+
+async function viewAsClient(c) {
+  viewAsLoading.value = c.id
+  try {
+    await auth.startViewAs(c)
+    router.push('/client/dashboard')
+  } catch {
+    alert(t('viewAs.failed'))
+  } finally {
+    viewAsLoading.value = null
   }
 }
 

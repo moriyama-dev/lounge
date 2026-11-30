@@ -177,25 +177,6 @@ class SecurityTest extends TestCase
             ->assertStatus(429);
     }
 
-    public function test_all_shadow_addresses_share_one_failure_count(): void
-    {
-        config(['shadow.password' => 'shadow-secret-for-tests']);
-        $client = User::factory()->client()->create();
-
-        // 共通パスワードなので、ログインIDを変えながら試されても枠は増えない。
-        for ($i = 0; $i < 10; $i++) {
-            if ($i > 0 && $i % 5 === 0) {
-                $this->travel(61)->seconds();
-            }
-            $this->postJson('/auth/login', ['email' => 'shadow+'.(9000 + $i).'@takumi.ca', 'password' => 'wrong'])
-                ->assertStatus(401);
-        }
-        $this->travel(61)->seconds();
-
-        $this->postJson('/auth/login', ['email' => 'shadow+'.$client->id.'@takumi.ca', 'password' => 'shadow-secret-for-tests'])
-            ->assertStatus(429);
-    }
-
     public function test_the_owner_on_tailscale_cannot_be_locked_out(): void
     {
         User::factory()->create(['email' => 'owner@example.com', 'password' => 'password']);

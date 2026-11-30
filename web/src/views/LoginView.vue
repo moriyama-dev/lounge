@@ -127,9 +127,9 @@ async function copyLink() {
 }
 
 // パスワードで入った人に、この端末へのパスキー登録を一度だけ案内する。
-// デモ（採用担当向け）と Shadow（閲覧専用で登録できない）は対象外。
+// デモ（採用担当向け）は対象外。
 async function shouldSuggestPasskey() {
-  if (!canUsePasskey || isDemo || email.value.toLowerCase().startsWith("shadow+")) return false
+  if (!canUsePasskey || isDemo) return false
   await auth.fetchUser()
   return auth.user && auth.user.has_passkey === false
 }

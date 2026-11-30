@@ -72,14 +72,15 @@ Route::middleware('throttle:invite')->group(function () {
 Route::post('/stripe/webhook', StripeWebhookController::class)->middleware('throttle:stripe-webhook');
 
 /*
- * shadow — Shadow ユーザー（CLAUDE.md §18）を元ユーザーに差し替え、閲覧専用にする。
- * auth:sanctum の直後に置くこと（以降の role / project.access は元ユーザーで判定される）。
+ * view-as — 「この顧客として見る」トークン（App\Services\ViewAs）なら顧客本人に差し替え、閲覧専用にする。
+ * auth:sanctum の直後に置くこと（以降の role / project.access は顧客本人で判定される）。
+ * ログインが要るルートはすべてこのグループに入れる（ViewAsTest が確かめる）。
  */
-Route::middleware(['auth:sanctum', 'shadow'])->group(function () {
+Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
     Route::get('/auth/me', [AuthController::class, 'me']);
 
-    // 本人のパスキーの管理。書き込みは Shadow からは 403（shadow ミドルウェア）。
+    // 本人のパスキーの管理。書き込みは「この顧客として見る」からは 403（view-as ミドルウェア）。
     Route::get('/passkeys', [PasskeyController::class, 'index']);
     Route::middleware('throttle:passkeys')->group(function () {
         Route::post('/passkeys/options', [PasskeyController::class, 'registerOptions']);
@@ -228,6 +229,8 @@ Route::middleware(['auth:sanctum', 'shadow'])->group(function () {
         // パスキー追加リンク（どの端末でも入れなくなった顧客に送る）の発行と取り消し。
         Route::post('/clients/{user}/passkey-links', [PasskeyLinkController::class, 'store']);
         Route::delete('/clients/{user}/passkey-links', [PasskeyLinkController::class, 'destroy']);
+        // この顧客として見る（閲覧専用。App\Services\ViewAs）
+        Route::post('/clients/{user}/view-as', [ClientController::class, 'viewAs']);
     });
 
     /*
