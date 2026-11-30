@@ -114,4 +114,16 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | client のパスワードログイン（/home/yoshi/CLAUDE.md のログイン仕様）
+    |--------------------------------------------------------------------------
+    | client はパスキーだけでログインする。既存の client がパスキーを登録し終えるまでの
+    | 移行期間だけ、本番の .env で CLIENT_PASSWORD_LOGIN=true にして残す。
+    | デモ（DEMO_MODE=true）は採用担当者向けに、この設定に関係なく常に残す。
+    | developer のパスワードログインはこの設定の対象外。
+    */
+
+    'client_password_login' => (bool) env('CLIENT_PASSWORD_LOGIN', false),
+
 ];

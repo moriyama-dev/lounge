@@ -27,13 +27,20 @@
           </button>
           <p class="text-xs text-gray-500 mt-2 leading-relaxed">{{ t("login.passkeyHint") }}</p>
           <p v-if="passkeyError" class="text-red-500 text-sm mt-2">{{ passkeyError }}</p>
-          <div class="flex items-center gap-3 my-6 text-xs text-gray-400">
-            <span class="flex-1 border-t border-mist"></span>{{ t("login.or") }}<span class="flex-1 border-t border-mist"></span>
+          <template v-if="showPassword">
+            <div class="flex items-center gap-3 my-6 text-xs text-gray-400">
+              <span class="flex-1 border-t border-mist"></span>{{ t("login.or") }}<span class="flex-1 border-t border-mist"></span>
+            </div>
+            <p class="text-sm font-medium text-gray-700 mb-3">{{ t("login.passwordHeading") }}</p>
+          </template>
+          <!-- client はパスキーだけ。パスワードは developer 用なので畳んでおく（メールアドレスを入力させない） -->
+          <div v-else class="mt-6 text-center">
+            <button type="button" @click="passwordOpen = true"
+              class="text-xs text-gray-400 hover:text-navy underline cursor-pointer">{{ t("login.passwordAdminToggle") }}</button>
           </div>
-          <p class="text-sm font-medium text-gray-700 mb-3">{{ t("login.passwordHeading") }}</p>
         </template>
 
-        <form @submit.prevent="handleLogin" class="space-y-5">
+        <form v-if="showPassword || !canUsePasskey" @submit.prevent="handleLogin" class="space-y-5">
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1.5">{{ t("login.email") }}</label>
             <input v-model="email" type="email" required
@@ -78,7 +85,8 @@
 
 <script setup>
 import InstallAppCard from "../components/InstallAppCard.vue"
-import { ref } from "vue"
+import { ref, computed, onMounted } from "vue"
+import api from "../api"
 import { useRouter } from "vue-router"
 import { useI18n } from "vue-i18n"
 import { useAuthStore } from "../stores/auth"
@@ -100,6 +108,19 @@ const inApp = inAppBrowser()
 const passkeyBusy = ref(false)
 const passkeyError = ref("")
 const copied = ref(false)
+
+// client がパスワードで入れるか（移行期間の本番とデモだけ true）。入れないなら、パスワードの欄は
+// developer 用として畳む。分かるまでは畳んでおく（切り替え後に一瞬出て消えるのを避ける）。
+const clientPassword = ref(false)
+const passwordOpen = ref(false)
+const showPassword = computed(() => isDemo || clientPassword.value || passwordOpen.value)
+onMounted(async () => {
+  if (isDemo) return
+  try {
+    const { data } = await api.get("/auth/methods")
+    clientPassword.value = !!data.client_password
+  } catch {}
+})
 
 function home() {
   return auth.isDeveloper ? "/dashboard" : "/client/dashboard"
@@ -148,7 +169,9 @@ async function handleLogin() {
   } catch (e) {
     error.value = e.response?.status === 429
       ? t("login.locked")
-      : e.response?.data?.message || t("login.failed")
+      : e.response?.data?.passkey_required
+        ? t("login.passkeyRequired")
+        : e.response?.data?.message || t("login.failed")
   } finally {
     loading.value = false
   }

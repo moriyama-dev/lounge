@@ -599,6 +599,8 @@ export default {
     passkeyFailed: "このパスキーではログインできませんでした。登録済みのパスキーか確認してください",
     or: "または",
     passwordHeading: "パスワードでログイン",
+    passwordAdminToggle: "パスワードでログイン（管理者用）",
+    passkeyRequired: "お客様のログインは、パスキー（顔認証・指紋）に切り替わりました。上の「パスキーでログイン」を押してください。この端末にパスキーが無い場合は、Takumi Web Services にご連絡ください。パスキーを追加するためのリンクをお送りします。",
     demo: {
       heading: "見学の方へ",
       lead: "下記のデモアカウントでポータル内をご覧いただけます。",

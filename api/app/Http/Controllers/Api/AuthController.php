@@ -38,10 +38,31 @@ class AuthController extends Controller
 
         $lockout->clear($bucket);
 
+        // client はパスキーだけでログインする（移行期間とデモを除く）。パスワードが合っていることは
+        // 伝わってしまうが、このアカウントではもう使えない上、推測の試行はロックで抑えている。
+        // 理由を出さずに「違います」と返すと、本人が正しいパスワードを打ち続けて迷うので、案内を優先する。
+        if ($user->role === 'client' && ! self::clientPasswordLoginAllowed()) {
+            return response()->json([
+                'message' => 'Password sign-in has ended. Please sign in with your passkey.',
+                'passkey_required' => true,
+            ], 403);
+        }
+
         return response()->json([
             'token' => $user->createToken('api-token')->plainTextToken,
             'user' => new UserResource($user),
         ]);
+    }
+
+    public static function clientPasswordLoginAllowed(): bool
+    {
+        return (bool) config('demo.enabled') || (bool) config('auth.client_password_login');
+    }
+
+    /** ログイン画面の出し分け用（未ログインで呼ぶ）。client がパスワードで入れるかどうかだけを返す。 */
+    public function methods()
+    {
+        return response()->json(['client_password' => self::clientPasswordLoginAllowed()]);
     }
 
     private function attempt(array $credentials): ?User
