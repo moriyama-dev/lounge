@@ -94,7 +94,7 @@ class SecurityTest extends TestCase
 
     public function test_login_is_rate_limited_per_email_address(): void
     {
-        User::factory()->create(['email' => 'victim@example.com', 'password' => 'password']);
+        User::factory()->developer()->create(['email' => 'victim@example.com', 'password' => 'password']);
 
         for ($i = 0; $i < 5; $i++) {
             $this->postJson('/auth/login', [
@@ -113,8 +113,8 @@ class SecurityTest extends TestCase
 
     public function test_throttling_one_account_does_not_lock_out_another(): void
     {
-        User::factory()->create(['email' => 'victim@example.com', 'password' => 'password']);
-        User::factory()->create(['email' => 'owner@example.com', 'password' => 'password']);
+        User::factory()->developer()->create(['email' => 'victim@example.com', 'password' => 'password']);
+        User::factory()->developer()->create(['email' => 'owner@example.com', 'password' => 'password']);
 
         for ($i = 0; $i < 6; $i++) {
             $this->postJson('/auth/login', ['email' => 'victim@example.com', 'password' => 'wrong']);
@@ -142,7 +142,7 @@ class SecurityTest extends TestCase
 
     public function test_repeated_failures_lock_the_account_even_for_the_right_password(): void
     {
-        User::factory()->create(['email' => 'victim@example.com', 'password' => 'password']);
+        User::factory()->developer()->create(['email' => 'victim@example.com', 'password' => 'password']);
 
         // 5回/分の枠だけだと1日に 7,200 回試せる。失敗の累計でも止める。
         $this->failLogins('victim@example.com', 10);
@@ -159,7 +159,7 @@ class SecurityTest extends TestCase
 
     public function test_a_successful_login_resets_the_failure_count(): void
     {
-        User::factory()->create(['email' => 'victim@example.com', 'password' => 'password']);
+        User::factory()->developer()->create(['email' => 'victim@example.com', 'password' => 'password']);
 
         $this->failLogins('victim@example.com', 9);
         $this->postJson('/auth/login', ['email' => 'victim@example.com', 'password' => 'password'])->assertOk();
@@ -179,7 +179,7 @@ class SecurityTest extends TestCase
 
     public function test_the_owner_on_tailscale_cannot_be_locked_out(): void
     {
-        User::factory()->create(['email' => 'owner@example.com', 'password' => 'password']);
+        User::factory()->developer()->create(['email' => 'owner@example.com', 'password' => 'password']);
 
         // 公開経路から失敗を重ねられてロックされても、Tailscale 直結のオーナーは入れる。
         $this->failLogins('owner@example.com', 10);

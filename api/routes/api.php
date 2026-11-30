@@ -48,6 +48,7 @@ Route::any('/login', fn () => response()->json(['message' => 'Unauthenticated.']
  * AppServiceProvider::configureRateLimiting for why the keys are what they are.
  */
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+Route::get('/auth/methods', [AuthController::class, 'methods']);
 
 // パスキーでのログイン（CLAUDE.md のログイン仕様）。options は乱数を作ってキャッシュに置くだけ、
 // 検証は署名1回なので bcrypt より安いが、未認証の窓口なので天井を付ける。

@@ -600,6 +600,8 @@ export default {
     passkeyFailed: "That passkey could not sign you in. Please check that it is registered for this account",
     or: "or",
     passwordHeading: "Sign in with a password",
+    passwordAdminToggle: "Sign in with a password (admin)",
+    passkeyRequired: "Client sign-in now uses passkeys (Face ID / fingerprint). Please tap \"Sign in with a passkey\" above. If this device has no passkey, contact Takumi Web Services and we will send you a link to add one.",
     demo: {
       heading: "For visitors",
       lead: "Explore the portal with a demo account below.",
