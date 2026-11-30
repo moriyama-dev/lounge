@@ -103,6 +103,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('stripe-webhook', fn (Request $request) => Limit::perMinute(120)
             ->by('stripe:'.$request->ip()));
 
+        // CSP の違反報告。1 画面で数件まとめて来ることはあるが、正常なら 0 件。ログを埋められないための天井。
+        RateLimiter::for('csp-report', fn (Request $request) => Limit::perMinute(20)
+            ->by('csp:'.$request->ip()));
+
         // 支払い登録・カード管理画面への遷移。Stripe 側にセッションを作る呼び出しなので抑える。
         RateLimiter::for('billing-redirect', fn (Request $request) => Limit::perMinute(10)
             ->by('billing:'.$this->actorKey($request)));
