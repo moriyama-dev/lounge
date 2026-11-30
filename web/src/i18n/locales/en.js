@@ -549,8 +549,12 @@ export default {
   demo: {
     banner: "Demo environment — sample data resets periodically",
   },
-  shadow: {
-    readOnly: "This is a read-only shadow session, so this action is not available",
+  viewAs: {
+    button: "👁 View as this client",
+    banner: "Viewing as {name} (read-only, up to 2 hours)",
+    exit: "Back to my view",
+    readOnly: "You're viewing as a client (read-only), so this action isn't available",
+    failed: "Couldn't switch the view. Please try again.",
   },
   passkeys: {
     title: "Passkeys (sign-in)",

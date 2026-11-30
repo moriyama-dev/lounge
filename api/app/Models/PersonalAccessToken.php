@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ViewAs;
 use Laravel\Sanctum\PersonalAccessToken as SanctumToken;
 
 /**
@@ -21,8 +22,10 @@ class PersonalAccessToken extends SanctumToken
             $token->expires_at ??= self::idleDeadline();
         });
 
+        // 「この顧客として見る」（ViewAs）のトークンは発行時の短い期限のまま延ばさない。
         static::updating(function (self $token) {
-            if ($token->isDirty('last_used_at') && $token->expires_at !== null) {
+            if ($token->isDirty('last_used_at') && $token->expires_at !== null
+                && $token->name !== ViewAs::TOKEN_NAME) {
                 $token->expires_at = self::idleDeadline();
             }
         });

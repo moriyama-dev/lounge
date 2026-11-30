@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\UserResource;
 use App\Models\Passkey;
 use App\Models\PasskeyLink;
+use App\Models\PersonalAccessToken;
 use App\Models\User;
-use App\Services\ShadowUsers;
+use App\Services\ViewAs;
 use Illuminate\Http\Request;
 
 class ClientController extends Controller
@@ -35,6 +37,30 @@ class ClientController extends Controller
         return response()->json($clients);
     }
 
+    /**
+     * この顧客として見る（閲覧専用）。今のログインから、短い期限のトークンを出す。
+     * 画面はこのトークンを使っている間だけ顧客本人の表示になり、見るのをやめると元のログインに戻る。
+     */
+    public function viewAs(Request $request, User $user)
+    {
+        if ($user->role !== 'client') {
+            return response()->json(['message' => 'Not found'], 404);
+        }
+
+        $from = $request->user()->currentAccessToken();
+        if (! $from instanceof PersonalAccessToken) {
+            return response()->json(['message' => 'Sign in with a token first.'], 422);
+        }
+
+        ['token' => $token, 'expires_at' => $expiresAt] = ViewAs::issue($request->user(), $from, $user);
+
+        return response()->json([
+            'token' => $token,
+            'expires_at' => $expiresAt,
+            'user' => new UserResource($user),
+        ], 201);
+    }
+
     public function update(Request $request, User $user)
     {
         if ($user->role !== 'client') {
@@ -43,7 +69,7 @@ class ClientController extends Controller
 
         $data = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => ['required', 'email', 'unique:users,email,'.$user->id, app(ShadowUsers::class)->reservedEmailRule()],
+            'email' => ['required', 'email', 'unique:users,email,'.$user->id],
         ]);
 
         $user->update($data);

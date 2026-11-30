@@ -38,9 +38,9 @@ class PasskeyController extends Controller
         }
 
         // パスワードのログインと同じ関門（AuthController::attempt）。
-        // デモ用アカウントはデモホストでだけ。Shadow は本人のパスキーを持てない作りだが念のため。
-        if ($user->isShadow() || (! config('demo.enabled')
-            && in_array(mb_strtolower($user->email), config('demo.accounts', []), true))) {
+        // デモ用アカウントはデモホストでだけ。
+        if (! config('demo.enabled')
+            && in_array(mb_strtolower($user->email), config('demo.accounts', []), true)) {
             return response()->json(['message' => 'The passkey could not be verified.'], 401);
         }
 

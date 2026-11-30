@@ -9,7 +9,6 @@ use App\Models\Notification;
 use App\Models\User;
 use App\Services\PasskeyException;
 use App\Services\Passkeys;
-use App\Services\ShadowUsers;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -227,7 +226,7 @@ class InvitationController extends Controller
 
     private function registrationRules(Invitation $invitation): array
     {
-        $email = ['required', 'email', 'max:255', 'unique:users,email', app(ShadowUsers::class)->reservedEmailRule()];
+        $email = ['required', 'email', 'max:255', 'unique:users,email'];
 
         // 宛先を指定した招待は、そのメールでしか登録できない（転送されたリンクで別人が登録しないように）。
         if ($invitation->email) {

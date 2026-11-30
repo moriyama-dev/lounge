@@ -14,8 +14,6 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * しばらく正しいパスワードでも入れなくする。成功すれば数え直し。
  *
  * - 実在しないメールでも同じように数える（ロックの有無でアカウントの実在が漏れないように）。
- * - Shadow は全員が同じパスワードなので、ログインIDを変えながら試されないよう
- *   全 Shadow で1つの枠を共有する。
  * - Tailscale 直結（100.64.0.0/10）のオーナーは数えず、ロックもされない。攻撃者が
  *   わざと失敗を重ねてオーナーを締め出す手を封じるため。公開経路（Funnel・本番）からは
  *   偽装できないアドレス（REMOTE_ADDR）だけで判断している。
@@ -28,11 +26,9 @@ class LoginLockout
         '1d' => [50, 24 * 60 * 60],
     ];
 
-    public function __construct(private ShadowUsers $shadows) {}
-
     public function bucketFor(string $email): string
     {
-        return $this->shadows->isShadowAddress($email) ? 'shadow' : mb_strtolower(trim($email));
+        return mb_strtolower(trim($email));
     }
 
     public function exempt(Request $request): bool
