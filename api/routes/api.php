@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\CallInboxController;
 use App\Http\Controllers\Api\CallSignalController;
 use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\CompanyController;
+use App\Http\Controllers\Api\CspReportController;
 use App\Http\Controllers\Api\FeedbackController;
 use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\InvoiceController;
@@ -70,6 +71,9 @@ Route::middleware('throttle:invite')->group(function () {
  * （StripeWebhookController が検証してから中身を読む）。
  */
 Route::post('/stripe/webhook', StripeWebhookController::class)->middleware('throttle:stripe-webhook');
+
+// CSP の違反報告（public_htaccess の report-uri / report-to）。ブラウザが自動で送ってくる。
+Route::post('/csp-report', CspReportController::class)->middleware('throttle:csp-report');
 
 /*
  * view-as — 「この顧客として見る」トークン（App\Services\ViewAs）なら顧客本人に差し替え、閲覧専用にする。
