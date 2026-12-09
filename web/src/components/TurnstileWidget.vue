@@ -1,6 +1,7 @@
 <template>
-  <!-- Cloudflare Turnstile（bot 避け）。ふつうの人には何も聞かずに通り、怪しいときだけチェックが出る。 -->
-  <div ref="el" class="min-h-[65px]"></div>
+  <!-- Cloudflare Turnstile（bot 避け）。ふつうは何も表示せずに裏で確認し、
+       怪しいときだけチェックボックスの枠が出る（appearance: interaction-only）。 -->
+  <div ref="el"></div>
 </template>
 
 <script setup>
@@ -41,6 +42,8 @@ onMounted(async () => {
   widgetId = window.turnstile.render(el.value, {
     sitekey: props.siteKey,
     language: locale.value === "ja" ? "ja" : "en",
+    // 確認に操作が要るときだけ枠を出す（Yoshi の指示 2026-12-09: Cloudflare の枠は基本的に見せない）。
+    appearance: "interaction-only",
     callback: (token) => emit("token", token),
     "expired-callback": () => emit("token", ""),
     "error-callback": () => emit("token", ""),

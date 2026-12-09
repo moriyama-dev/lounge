@@ -28,7 +28,7 @@
           <TurnstileWidget v-if="siteKey" ref="ts" :site-key="siteKey" @token="(v) => (token = v)" />
           <p v-if="error" class="text-red-500 text-sm">{{ error }}</p>
           <button type="submit" :disabled="busy || (siteKey && !token)" class="btn-takumi w-full py-2.5 font-medium disabled:opacity-50 cursor-pointer">
-            {{ busy ? t("forgot.sending") : t("forgot.send") }}
+            {{ busy ? t("forgot.sending") : siteKey && !token ? t("login.help.checking") : t("forgot.send") }}
           </button>
           <p class="text-xs text-gray-500 leading-relaxed">
             {{ t("forgot.clientNote") }}

@@ -738,6 +738,7 @@ export default {
       email: "Your registered email address",
       send: "Let Takumi Web Services know",
       sending: "Sending...",
+      checking: "Checking...",
       sent: "Received. If that address is registered, you'll get a confirmation email within a few minutes. We'll send you a link to set up your new device shortly.",
       checkFailed: "The check isn't complete yet. If a check is shown, complete it and try again.",
       tooMany: "Too many attempts in a row, so this is paused for now. Please try again later.",

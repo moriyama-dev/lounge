@@ -70,7 +70,7 @@
               <p v-if="helpError" class="text-red-500 text-sm">{{ helpError }}</p>
               <button type="submit" :disabled="helpBusy || (turnstileSiteKey && !helpToken)"
                 class="btn-takumi w-full py-2.5 font-medium disabled:opacity-50 cursor-pointer">
-                {{ helpBusy ? t("login.help.sending") : t("login.help.send") }}
+                {{ helpBusy ? t("login.help.sending") : turnstileSiteKey && !helpToken ? t("login.help.checking") : t("login.help.send") }}
               </button>
             </form>
           </div>
