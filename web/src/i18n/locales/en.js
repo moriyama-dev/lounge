@@ -94,6 +94,7 @@ export default {
     feedback: "Referrals",
     logout: "Logout",
     passkeys: "Passkeys (sign-in)",
+    settings: "Settings",
   },
   notif: {
     title: "Notifications",

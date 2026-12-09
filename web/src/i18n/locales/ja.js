@@ -93,6 +93,7 @@ export default {
     feedback: "推薦・紹介",
     logout: "ログアウト",
     passkeys: "パスキー（ログイン）",
+    settings: "設定",
   },
   notif: {
     title: "お知らせ",

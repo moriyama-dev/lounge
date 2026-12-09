@@ -7,10 +7,11 @@
         <img src="/logo.png" alt="Takumi" class="h-8 w-8 object-contain shrink-0" />
         <span class="font-serif text-xl font-semibold tracking-tight text-ink leading-none whitespace-nowrap">Takumi<span class="text-gold hidden sm:inline"> Web Services</span></span>
       </router-link>
-      <!-- Inline menu: only when there is room (≥ xl). Narrower widths use the hamburger. -->
-      <div class="hidden xl:flex gap-5">
+      <!-- Inline menu: only when there is room. Narrower widths use the hamburger.
+           管理人は項目が多く、xl（1280px）では右側のベル・名前と重なるので 2xl（1536px）から横に並べる。 -->
+      <div class="hidden gap-5" :class="bp.inline">
         <router-link v-for="l in navLinks" :key="l.to" :to="l.to" active-class="text-indigo-600 font-medium"
-          class="text-sm text-gray-600 hover:text-indigo-600 transition whitespace-nowrap">{{ t(l.key) }}</router-link>
+          class="text-sm text-gray-600 hover:text-indigo-600 transition whitespace-nowrap">{{ l.icon }}{{ t(l.key) }}</router-link>
       </div>
     </div>
     <div class="flex items-center gap-3 sm:gap-4 shrink-0">
@@ -56,20 +57,21 @@
         class="hidden sm:block text-sm text-gray-700 hover:text-indigo-600 font-medium truncate max-w-[8rem] lg:max-w-[12rem]">{{ auth.user?.name }}</router-link>
       <button @click="logout" class="text-sm text-gray-400 hover:text-red-500 transition whitespace-nowrap shrink-0 cursor-pointer">{{ t("nav.logout") }}</button>
 
-      <!-- Hamburger: collapses the menu below xl so the bar never overflows -->
-      <button v-if="navLinks.length" @click="toggleMenu"
-        class="xl:hidden text-2xl leading-none text-gray-600 hover:text-indigo-600 transition shrink-0 cursor-pointer focus:outline-none"
+      <!-- Hamburger: collapses the menu below the breakpoint so the bar never overflows -->
+      <button v-if="navLinks.length" @click="toggleMenu" :class="bp.collapsed"
+        class="text-2xl leading-none text-gray-600 hover:text-indigo-600 transition shrink-0 cursor-pointer focus:outline-none"
         :aria-expanded="showMenu" aria-label="Menu">☰</button>
     </div>
 
-    <!-- Collapsed menu panel (below xl) -->
-    <div v-if="showMenu"
-      class="xl:hidden absolute top-full left-0 right-0 bg-white border-b border-mist flex flex-col px-4 sm:px-6 py-2"
+    <!-- Collapsed menu panel (below the breakpoint) -->
+    <div v-if="showMenu" :class="bp.collapsed"
+      class="absolute top-full left-0 right-0 bg-white border-b border-mist flex flex-col px-4 sm:px-6 py-2"
       style="box-shadow: 0 8px 20px rgba(16,35,58,0.05)">
       <router-link v-for="l in navLinks" :key="l.to" :to="l.to" @click="showMenu = false"
         active-class="text-indigo-600 font-medium"
-        class="text-sm text-gray-600 hover:text-indigo-600 transition py-2">{{ t(l.key) }}</router-link>
-      <router-link to="/settings/passkeys" @click="showMenu = false"
+        class="text-sm text-gray-600 hover:text-indigo-600 transition py-2">{{ l.icon }}{{ t(l.key) }}</router-link>
+      <!-- 管理人は上の「⚙ 設定」と同じ行き先なので出さない -->
+      <router-link v-if="!auth.isDeveloper" to="/settings/passkeys" @click="showMenu = false"
         active-class="text-indigo-600 font-medium"
         class="text-sm text-gray-600 hover:text-indigo-600 transition py-2 border-t border-mist mt-1">🔑 {{ t("nav.passkeys") }}</router-link>
       <!-- Language switch for very narrow widths where it is hidden from the bar -->
@@ -111,6 +113,9 @@ const navLinks = computed(() => {
     { to: '/messages', key: 'nav.messages' },
     { to: '/billing', key: 'nav.billing' },
     { to: '/feedback', key: 'nav.feedback' },
+    // 「ログインの設定」への入口。名前を押すと開くことに気づきにくいため、管理人にだけメニューにも出す。
+    // 「この顧客として見る」の間は auth.user が顧客になるので、顧客と同じく出ない。
+    { to: '/settings/passkeys', key: 'nav.settings', icon: '⚙ ' },
   ]
   if (auth.isClient) return [
     { to: '/client/dashboard', key: 'nav.dashboard' },
@@ -123,6 +128,11 @@ const navLinks = computed(() => {
   ]
   return []
 })
+
+// Tailwind が拾えるように、クラス名は省略せずに書く。
+const bp = computed(() => auth.isDeveloper
+  ? { inline: '2xl:flex', collapsed: '2xl:hidden' }
+  : { inline: 'xl:flex', collapsed: 'xl:hidden' })
 
 function toggleMenu() {
   showMenu.value = !showMenu.value
