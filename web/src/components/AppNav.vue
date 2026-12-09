@@ -298,7 +298,9 @@ onUnmounted(() => {
 })
 
 async function logout() {
+  // 確認用アカウントのタブ: そのタブのログインだけを終える（同じブラウザの developer のログインはそのまま）。
+  const testing = !!auth.testingAs
   await auth.logout()
-  router.push('/login')
+  router.push(testing ? '/test-login' : '/login')
 }
 </script>

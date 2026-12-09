@@ -196,6 +196,9 @@
       <ReauthPrompt v-if="passwordReauth" :method="passwordReauth" @done="passwordReauthDone" />
       <p v-if="passwordStatus" class="text-sm" :class="passwordError ? 'text-red-600' : 'text-emerald-700'">{{ passwordStatus }}</p>
     </section>
+
+    <!-- 確認用アカウントでログイン（developer だけ） -->
+    <TestAccountsPanel v-if="auth.isDeveloper" />
   </div>
 </template>
 
@@ -208,6 +211,7 @@ import { useAuthStore } from "../stores/auth"
 import { activeDateLocale } from "../i18n"
 import { passkeySupported, inAppBrowser, registerPasskey, wasCancelled, reauthMethod } from "../services/passkey"
 import ReauthPrompt from "../components/ReauthPrompt.vue"
+import TestAccountsPanel from "../components/TestAccountsPanel.vue"
 
 const { t, locale } = useI18n()
 const route = useRoute()

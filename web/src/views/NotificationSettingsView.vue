@@ -12,7 +12,9 @@
       <section class="bg-white rounded-xl shadow px-6 py-5">
         <h2 class="font-semibold text-gray-700 mb-3">{{ t("pushSettings.thisDevice") }}</h2>
 
-        <p v-if="!serverEnabled" class="text-sm text-gray-500">{{ t("pushSettings.notConfigured") }}</p>
+        <p v-if="auth.testingAs" class="text-sm text-gray-500">{{ t("testLogin.noPush") }}</p>
+
+        <p v-else-if="!serverEnabled" class="text-sm text-gray-500">{{ t("pushSettings.notConfigured") }}</p>
 
         <!-- iPhone/iPad は「ホーム画面に追加」したアプリでしか通知を受け取れない -->
         <div v-else-if="needsInstall" class="text-sm text-gray-600 space-y-2">
@@ -103,8 +105,10 @@ import { useI18n } from "vue-i18n"
 import api from "../api"
 import { activeDateLocale } from "../i18n"
 import * as push from "../services/push"
+import { useAuthStore } from "../stores/auth"
 
 const { t } = useI18n()
+const auth = useAuthStore()
 const categories = ["message", "task", "request", "invoice", "call", "subscription"]
 
 const loading = ref(true)

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PushSubscription;
 use App\Models\User;
 use App\Services\PushNotifier;
+use App\Services\TestLogin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -46,6 +47,12 @@ class PushSubscriptionController extends Controller
             'device_name' => ['nullable', 'string', 'max:120'],
             'locale' => ['nullable', 'in:ja,en'],
         ]);
+
+        // 確認用アカウントのタブは、同じブラウザの developer の通知の購読を持っていかないように断る
+        // （購読は端末ごとに 1 人。ここで登録すると developer の通知が確認用アカウントに届く）。
+        if (TestLogin::isTestLoginToken($request->user()->currentAccessToken())) {
+            return response()->json(['message' => 'Notifications are not available in a test account tab.', 'test_login' => true], 403);
+        }
 
         if (! $this->isAllowedEndpoint($validated['endpoint'])) {
             throw ValidationException::withMessages(['endpoint' => ['Unsupported push service.']]);

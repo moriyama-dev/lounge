@@ -127,4 +127,15 @@ return [
 
     'client_password_login' => (bool) env('CLIENT_PASSWORD_LOGIN', false),
 
+    /*
+    | 確認用アカウント（App\Services\TestLogin）。developer が「設定」の画面から、
+    | このアカウントとして新しいタブでログインできる。本物の顧客を入れないこと。
+    | メールアドレスは .env にだけ書く（カンマ区切り。GitHub には載せない）。
+    | client のアカウントだけが対象。デモ（DEMO_MODE）では使えない。
+    */
+    'test_accounts' => array_values(array_filter(array_map(
+        fn ($email) => mb_strtolower(trim($email)),
+        explode(',', (string) env('TEST_ACCOUNT_EMAILS', '')),
+    ))),
+
 ];

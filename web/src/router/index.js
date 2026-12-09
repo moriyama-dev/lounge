@@ -36,6 +36,8 @@ const routes = [
   { path: '/feedback', component: () => import('../views/FeedbackView.vue'), meta: { auth: true } },
   // 端末への通知（Web Push）の設定。開発者・顧客で共通。
   { path: '/settings/notifications', component: () => import('../views/NotificationSettingsView.vue'), meta: { auth: true } },
+  // 確認用アカウントでのログイン（設定の画面のボタンが開く新しいタブ。# のあとに 1 分・1 回きりの券）。
+  { path: '/test-login', component: () => import('../views/TestLoginView.vue'), meta: { fullscreen: true } },
   { path: '/settings/passkeys', component: () => import('../views/PasskeySettingsView.vue'), meta: { auth: true } },
   { path: '/client/dashboard', component: () => import('../views/ClientDashboardView.vue'), meta: { auth: true, role: 'client' } },
   { path: '/client/tasks/:id', component: () => import('../views/ClientTaskView.vue'), meta: { auth: true, role: 'client' } },

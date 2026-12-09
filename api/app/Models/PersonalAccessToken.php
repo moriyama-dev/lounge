@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\TestLogin;
 use App\Services\ViewAs;
 use Laravel\Sanctum\PersonalAccessToken as SanctumToken;
 
@@ -28,10 +29,10 @@ class PersonalAccessToken extends SanctumToken
             $token->expires_at ??= self::idleDeadline();
         });
 
-        // 「この顧客として見る」（ViewAs）のトークンは発行時の短い期限のまま延ばさない。
+        // 「この顧客として見る」（ViewAs）と確認用アカウント（TestLogin）のトークンは、発行時の短い期限のまま延ばさない。
         static::updating(function (self $token) {
             if ($token->isDirty('last_used_at') && $token->expires_at !== null
-                && $token->name !== ViewAs::TOKEN_NAME) {
+                && ! in_array($token->name, [ViewAs::TOKEN_NAME, TestLogin::TOKEN_NAME], true)) {
                 $token->expires_at = self::idleDeadline();
             }
         });

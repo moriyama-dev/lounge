@@ -1,14 +1,17 @@
 import { defineStore } from "pinia"
-import api, { viewAsSession, saveViewAsSession } from "../api"
+import api, { viewAsSession, saveViewAsSession, testLoginSession, saveTestLoginSession } from "../api"
 import { forgetThisDevice } from "../services/push"
 import { signInWithPasskey } from "../services/passkey"
 
 export const useAuthStore = defineStore("auth", {
   state: () => ({
     user: null,
-    token: localStorage.getItem("token"),
+    // 確認用アカウントのタブは、developer がこのブラウザでログインしていなくても使えるように、そのタブのトークンも見る。
+    token: localStorage.getItem("token") || testLoginSession()?.token || null,
     // 「この顧客として見る」の最中なら { id, name, expires_at }（このタブだけ）。
     viewingAs: publicPart(viewAsSession()),
+    // 確認用アカウントでログインしたタブなら { id, name, expires_at }（このタブだけ）。
+    testingAs: publicPart(testLoginSession()),
   }),
   getters: {
     isAuthenticated: (state) => !!state.token && !!state.user,
@@ -52,7 +55,29 @@ export const useAuthStore = defineStore("auth", {
       this.user = null
       await this.fetchUser()
     },
+    // 確認用アカウントとしてログインする（新しいタブの /test-login から）。developer のログインには触らない。
+    startTestLogin(data) {
+      const user = data.user?.data || data.user
+      saveViewAsSession(null)
+      this.viewingAs = null
+      const session = { token: data.token, id: user.id, name: user.name, expires_at: data.expires_at }
+      saveTestLoginSession(session)
+      this.testingAs = publicPart(session)
+      this.token = data.token
+      this.user = user
+    },
+    // 確認用アカウントのログインを終える。トークンはサーバーでも消す。通知の購読と developer のログインはそのまま。
+    async endTestLogin() {
+      if (testLoginSession()) {
+        try { await api.post("/auth/logout") } catch {}
+      }
+      saveTestLoginSession(null)
+      this.testingAs = null
+      this.user = null
+      this.token = localStorage.getItem("token")
+    },
     async logout() {
+      if (this.testingAs) return this.endTestLogin()
       if (this.viewingAs) await this.stopViewAs()
       // トークンを捨てる前に、この端末の通知の購読を外す（共用端末に前の人の通知が届かないように）。
       await forgetThisDevice()
@@ -72,6 +97,14 @@ export const useAuthStore = defineStore("auth", {
           saveViewAsSession(null)
           this.viewingAs = null
           return this.fetchUser()
+        }
+        if (e.response?.status === 401 && testLoginSession()) {
+          // 確認用アカウントのログインだけが切れた。developer のログインは消さない。
+          saveTestLoginSession(null)
+          this.testingAs = null
+          this.user = null
+          this.token = localStorage.getItem("token")
+          return
         }
         if (e.response?.status === 401) {
           this.token = null

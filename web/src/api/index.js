@@ -18,8 +18,23 @@ export function saveViewAsSession(session) {
   } catch {}
 }
 
+// 確認用アカウントでのログイン（設定の画面のボタンから開いた新しいタブ）。これもタブごとの sessionStorage に置き、
+// 同じブラウザの developer のログイン（localStorage）には触らない。
+const TEST_LOGIN_KEY = "testLogin"
+
+export function testLoginSession() {
+  try { return JSON.parse(sessionStorage.getItem(TEST_LOGIN_KEY) || "null") } catch { return null }
+}
+
+export function saveTestLoginSession(session) {
+  try {
+    if (session) sessionStorage.setItem(TEST_LOGIN_KEY, JSON.stringify(session))
+    else sessionStorage.removeItem(TEST_LOGIN_KEY)
+  } catch {}
+}
+
 export function activeToken() {
-  return viewAsSession()?.token || localStorage.getItem("token")
+  return viewAsSession()?.token || testLoginSession()?.token || localStorage.getItem("token")
 }
 
 api.interceptors.request.use((config) => {
@@ -44,6 +59,10 @@ api.interceptors.response.use(
         // 「この顧客として見る」の期限切れ（2時間）など。developer の画面に戻すだけで、ログアウトはしない。
         saveViewAsSession(null)
         window.location.href = "/clients"
+      } else if (testLoginSession()) {
+        // 確認用アカウントのログインが切れた（12 時間）。developer のログインは消さずに、終わったことを知らせる。
+        saveTestLoginSession(null)
+        window.location.href = "/test-login"
       } else {
         localStorage.removeItem("token")
         window.location.href = "/login"

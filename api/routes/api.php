@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\StripeWebhookController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\TaskApprovalController;
 use App\Http\Controllers\Api\TaskController;
+use App\Http\Controllers\Api\TestLoginController;
 use App\Http\Controllers\Api\WorkRequestController;
 use Illuminate\Support\Facades\Route;
 
@@ -55,6 +56,8 @@ Route::get('/auth/methods', [AuthController::class, 'methods']);
 Route::post('/auth/forgot-password', [AccountController::class, 'forgotPassword'])->middleware('throttle:forgot-password');
 Route::post('/auth/login-help', [AccountController::class, 'loginHelp'])->middleware('throttle:login-help');
 Route::post('/auth/reset-password', [AccountController::class, 'resetPassword'])->middleware('throttle:reset-password');
+// 確認用アカウントでのログイン（App\Services\TestLogin）。developer の画面が出した 1 分・1 回きりの券をログインに替える。
+Route::post('/auth/test-login', [TestLoginController::class, 'redeem'])->middleware('throttle:invite');
 
 // メールアドレスの変更の確認（新しいアドレスに届いたリンクを開いた人。未ログインでよい）。§21
 Route::middleware('throttle:email-change-verify')->group(function () {
@@ -271,6 +274,9 @@ Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
         Route::delete('/clients/{user}/passkey-links', [PasskeyLinkController::class, 'destroy']);
         // この顧客として見る（閲覧専用。App\Services\ViewAs）
         Route::post('/clients/{user}/view-as', [ClientController::class, 'viewAs']);
+        // 確認用アカウント（.env の TEST_ACCOUNT_EMAILS）として新しいタブでログインする（App\Services\TestLogin）。
+        Route::get('/test-accounts', [TestLoginController::class, 'index']);
+        Route::post('/test-accounts/{user}/ticket', [TestLoginController::class, 'ticket'])->middleware('throttle:passkeys');
     });
 
     /*
