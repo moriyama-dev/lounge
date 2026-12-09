@@ -137,6 +137,14 @@ return [
         'title' => 'Payment failed',
         'body' => '":subscription_name" :amount',
     ],
+    'subscription_amount_changed' => [
+        'title' => 'Subscription amount changing',
+        'body' => '":subscription_name" will be :amount (before tax) from the next payment',
+    ],
+    'subscription_bank_failed' => [
+        'title' => 'Bank account not verified',
+        'body' => '":subscription_name" — please register your bank account again',
+    ],
     'test' => [
         'title' => 'Test notification',
         'body' => 'This device can receive notifications',

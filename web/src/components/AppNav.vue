@@ -244,6 +244,19 @@ function notifMessage(n) {
       amount: formatMoney(d.amount, { currency: d.currency || 'CAD' }),
     })
   }
+  if (n.type === 'subscription_amount_changed') {
+    const amount = formatMoney(d.amount, { currency: d.currency || 'CAD' })
+    return d.effective_at
+      ? t('notif.subscriptionAmountChanged', {
+        name: d.subscription_name,
+        amount,
+        date: new Date(d.effective_at).toLocaleDateString(activeDateLocale(), { year: 'numeric', month: 'short', day: 'numeric' }),
+      })
+      : t('notif.subscriptionAmountChangedNext', { name: d.subscription_name, amount })
+  }
+  if (n.type === 'subscription_bank_failed') {
+    return t(auth.isDeveloper ? 'notif.subscriptionBankFailedDeveloper' : 'notif.subscriptionBankFailed', { name: d.subscription_name })
+  }
   const req = { title: d.request_title, company: d.company_name, name: d.actor_name, excerpt: d.excerpt, rating: d.rating }
   if (n.type === 'request_created') return t('notif.requestCreated', req)
   if (n.type === 'request_started') return t('notif.requestStarted', req)

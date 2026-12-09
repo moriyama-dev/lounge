@@ -5,8 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CompanyResource;
 use App\Models\Company;
+use App\Models\Subscription;
 use App\Models\User;
+use App\Services\SalesTax;
+use App\Services\StripeBilling;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Stripe\Exception\ApiErrorException;
 
 class CompanyController extends Controller
 {
@@ -33,7 +38,9 @@ class CompanyController extends Controller
             ->withCount(['invitations as pending_invites_count' => fn ($q) => $q->whereNull('accepted_at')->where('expires_at', '>', now())])
             ->get();
 
-        return CompanyResource::collection($companies);
+        // 会社の編集画面の「州（税）」の選択肢も一緒に返す。
+        return CompanyResource::collection($companies)
+            ->additional(['meta' => ['tax_regions' => SalesTax::options()]]);
     }
 
     public function store(Request $request)
@@ -43,8 +50,9 @@ class CompanyController extends Controller
             'slug' => 'required|string|unique:companies,slug',
             'website' => 'nullable|url',
             'timezone' => 'nullable|string',
+            'tax_region' => ['sometimes', Rule::in(SalesTax::regions())],
         ]);
-        $company = Company::create($validated);
+        $company = Company::create($validated + ['tax_region' => config('tax.default_region', 'ON')]);
 
         return new CompanyResource($company);
     }
@@ -59,6 +67,8 @@ class CompanyController extends Controller
             'slug' => $company->slug,
             'website' => $company->website,
             'timezone' => $company->timezone,
+            'tax_region' => $company->tax_region,
+            'tax' => SalesTax::forCompany($company),
             'users' => $company->users->map(fn ($u) => [
                 'id' => $u->id,
                 'name' => $u->name,
@@ -76,17 +86,45 @@ class CompanyController extends Controller
         ]);
     }
 
-    public function update(Request $request, Company $company)
+    public function update(Request $request, Company $company, StripeBilling $stripe)
     {
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
             'slug' => 'sometimes|string|unique:companies,slug,'.$company->id,
             'website' => 'nullable|url',
             'timezone' => 'nullable|string',
+            'tax_region' => ['sometimes', Rule::in(SalesTax::regions())],
         ]);
         $company->update($validated);
 
+        if ($company->wasChanged('tax_region')) {
+            $this->applyTaxToLiveSubscriptions($company, $stripe);
+        }
+
         return new CompanyResource($company);
+    }
+
+    /**
+     * 州が変わったら、稼働中のサブスクの税を次回の請求から新しい州の率にする。
+     * Stripe が失敗しても会社の変更は保存したままにする（毎日の照合 subscriptions:sync が直す）。
+     */
+    private function applyTaxToLiveSubscriptions(Company $company, StripeBilling $stripe): void
+    {
+        if (! $stripe->enabled()) {
+            return;
+        }
+
+        $company->subscriptions()
+            ->whereNotNull('stripe_subscription_id')
+            ->whereIn('status', Subscription::LIVE_STATUSES)
+            ->get()
+            ->each(function (Subscription $subscription) use ($company, $stripe) {
+                try {
+                    $stripe->applyTax($subscription->setRelation('company', $company));
+                } catch (ApiErrorException $e) {
+                    report($e);
+                }
+            });
     }
 
     public function addUser(Request $request, Company $company)

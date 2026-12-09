@@ -56,6 +56,8 @@ class PushNotifier
         'subscription_started' => 'subscription',
         'subscription_canceled' => 'subscription',
         'subscription_payment_failed' => 'subscription',
+        'subscription_amount_changed' => 'subscription',
+        'subscription_bank_failed' => 'subscription',
         // 招待リンクから新しい顧客が登録した。安全上の知らせなので、分類の設定に関係なく送る。
         'invitation_accepted' => null,
         // パスキー追加リンクが使われた。本人の知らない追加に気づけるよう、設定に関係なく送る。
@@ -143,7 +145,7 @@ class PushNotifier
             $replace['at'] = '{{at}}';
             $at = $data['scheduled_at'];
         }
-        if ($type === 'subscription_payment_failed' && isset($data['amount'])) {
+        if (in_array($type, ['subscription_payment_failed', 'subscription_amount_changed'], true) && isset($data['amount'])) {
             $replace['amount'] = number_format((float) $data['amount'], 2).' '.($data['currency'] ?? 'CAD');
         }
 

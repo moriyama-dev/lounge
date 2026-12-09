@@ -137,6 +137,14 @@ return [
         'title' => 'お支払いに失敗しました',
         'body' => '「:subscription_name」:amount',
     ],
+    'subscription_amount_changed' => [
+        'title' => 'サブスクの金額が変わります',
+        'body' => '「:subscription_name」次回のお支払いから :amount（税抜き）',
+    ],
+    'subscription_bank_failed' => [
+        'title' => '銀行口座を確認できませんでした',
+        'body' => '「:subscription_name」もう一度ご登録ください',
+    ],
     'test' => [
         'title' => 'テスト通知',
         'body' => 'この端末で通知を受け取れます',

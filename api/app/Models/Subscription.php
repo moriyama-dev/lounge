@@ -71,6 +71,15 @@ class Subscription extends Model
     }
 
     /**
+     * 銀行口座を登録し、少額入金での確認を待っているところ（確認が済むと課金が始まる）。
+     * 登録途中で期限切れ（incomplete_expired）になった契約の登録し直しも含む。
+     */
+    public function awaitsBankVerification(): bool
+    {
+        return $this->awaitsCheckout() && $this->stripe_setup_intent_id !== null;
+    }
+
+    /**
      * 課金が続いている契約か。status だけで決める（Stripe の id の有無は見ない）。
      * id で絞ると、Stripe と紐づいていないデモの架空データや、Webhook で id が届く前の
      * 一瞬の行が「有効」に数えられず、集計が 0 になる。'pending' は LIVE_STATUSES に無い。

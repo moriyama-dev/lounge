@@ -14,6 +14,8 @@ class Company extends Model
         'slug',
         'website',
         'timezone',
+        // GST/HST の率を決める州（config/tax.php の表のコード）
+        'tax_region',
         // 依頼キューの約束事（RequestQueueController だけが書く）
         'queue_active_limit',
         'queue_turnaround_hours',

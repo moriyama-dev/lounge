@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\SubscriptionResource;
 use App\Models\Company;
 use App\Models\Subscription;
+use App\Services\BankDebitSetup;
 use App\Services\StripeBilling;
 use App\Services\SubscriptionSync;
 use Illuminate\Http\JsonResponse;
@@ -16,8 +17,9 @@ use Stripe\Exception\ApiErrorException;
 /**
  * 「料金」ページのサブスクタブの裏側。
  *
- * 開発者が会社ごとに契約（名前・金額・月払い/年払い）を作る → 顧客が Stripe Checkout で
- * カードを登録して開始 → 以後の課金・再試行は Stripe が行い、結果は Webhook
+ * 開発者が会社ごとに契約（名前・税抜きの金額・月払い/年払い）を作る → 顧客が Stripe Checkout で
+ * 銀行口座（口座引き落とし）かカードを登録して開始 → 以後の課金（GST/HST を上乗せ）・
+ * 再試行は Stripe が行い、結果は Webhook
  * （StripeWebhookController）で届く。ここは作成・変更・解約と、Stripe 画面への入口だけ。
  *
  * 書き込みの開発者限定はルート側（role:developer）で掛けてある。
@@ -97,6 +99,15 @@ class SubscriptionController extends Controller
             // 名前・説明はこのポータルだけの情報なので、Stripe の値で上書きされる前に保存する。
             $subscription->save();
             $this->sync->applySubscription($remote, $subscription);
+
+            // 顧客に新しい金額を知らせる。口座引き落としの規則（Payments Canada の Rule H1）で、
+            // 金額が変わるときは前もって知らせることになっている。日付は次回の請求日。
+            $subscription->loadMissing('company')->notify('subscription_amount_changed', [
+                'amount' => round($subscription->amount_cents / 100, 2),
+                'currency' => strtoupper($subscription->currency),
+                'interval' => $subscription->interval,
+                'effective_at' => $subscription->current_period_end?->toIso8601String(),
+            ]);
         } else {
             $subscription->save();
         }
@@ -169,13 +180,16 @@ class SubscriptionController extends Controller
     }
 
     /**
-     * 顧客が「支払い方法を登録して開始」を押したとき。Stripe Checkout の URL を返し、
-     * ブラウザはそこへ移動する。カード番号はこのサーバーを一切通らない。
+     * 顧客が支払い方法を選んで開始するとき。Stripe Checkout の URL を返し、
+     * ブラウザはそこへ移動する。カード番号・口座番号はこのサーバーを一切通らない。
      *
-     * カードを入れるのは契約先の顧客本人なので、開発者からは呼べない。
+     * method=bank は銀行口座（口座引き落とし。おすすめ）、card（既定）はクレジットカード。
+     * 銀行口座は口座の確認が済んでから Webhook でサブスクが始まる（BankDebitSetup）。
+     * 支払い方法を入れるのは契約先の顧客本人なので、開発者からは呼べない。
      */
     public function checkout(Request $request, Subscription $subscription)
     {
+        $method = $request->validate(['method' => ['nullable', Rule::in(['card', 'bank'])]])['method'] ?? 'card';
         $user = $request->user();
         if ($user->role !== 'client' || ! $this->belongsToUser($request, $subscription)) {
             return response()->json(['message' => 'Forbidden'], 403);
@@ -187,21 +201,58 @@ class SubscriptionController extends Controller
             return response()->json(['message' => 'Online payment is not available on this site.'], 503);
         }
 
-        $url = $this->callStripe(function () use ($subscription) {
+        $url = $this->callStripe(function () use ($subscription, $method) {
             $customerId = $this->stripe->ensureCustomer($subscription->company);
 
-            return $this->stripe->checkoutUrl(
-                $subscription,
-                $customerId,
-                $this->returnUrl(['checkout' => 'success']),
-                $this->returnUrl(['checkout' => 'canceled']),
-            );
+            return $method === 'bank'
+                ? $this->stripe->bankSetupUrl(
+                    $subscription,
+                    $customerId,
+                    $this->returnUrl(['checkout' => 'bank']),
+                    $this->returnUrl(['checkout' => 'canceled']),
+                )
+                : $this->stripe->checkoutUrl(
+                    $subscription,
+                    $customerId,
+                    $this->returnUrl(['checkout' => 'success']),
+                    $this->returnUrl(['checkout' => 'canceled']),
+                );
         });
         if ($url instanceof JsonResponse) {
             return $url;
         }
 
         return response()->json(['url' => $url]);
+    }
+
+    /**
+     * 銀行口座の確認（少額入金の金額を入れる Stripe の画面）へ進むとき。
+     *
+     * Stripe からも案内のメールが届くが、見落としても Lounge から進めるようにする。
+     * ついでに Stripe の今の状態に合わせる（確認が済んでいれば、ここでサブスクが始まる）。
+     * url が null なら、確認ページへは進まずに済んだ（始まった・失敗した・手続き中）ということ。
+     */
+    public function verifyBank(Request $request, Subscription $subscription, BankDebitSetup $bank)
+    {
+        if ($request->user()->role !== 'client' || ! $this->belongsToUser($request, $subscription)) {
+            return response()->json(['message' => 'Forbidden'], 403);
+        }
+        if (! $subscription->awaitsBankVerification()) {
+            return response()->json(['message' => 'No bank account is waiting for verification.'], 422);
+        }
+        if (! $this->stripe->enabled()) {
+            return response()->json(['message' => 'Online payment is not available on this site.'], 503);
+        }
+
+        $url = $this->callStripe(fn () => $bank->reconcile($subscription));
+        if ($url instanceof JsonResponse) {
+            return $url;
+        }
+
+        return response()->json([
+            'url' => $url,
+            'data' => new SubscriptionResource($subscription->fresh(['company', 'payments'])),
+        ]);
     }
 
     /** カードの変更と Stripe 発行の請求書・領収書の閲覧（Stripe カスタマーポータル）。 */

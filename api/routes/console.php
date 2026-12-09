@@ -5,6 +5,7 @@ use App\Models\PasskeyLink;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\AccountRequests;
+use App\Services\BankDebitSetup;
 use App\Services\LoginLockout;
 use App\Services\PasskeyRecovery;
 use App\Services\StripeBilling;
@@ -40,22 +41,44 @@ Schedule::call(function () {
  * サブスクの照合。課金そのものは Stripe が自分の時計で行うので、ここが止まっても
  * 引き落としは止まらない。これは Webhook を取りこぼした（サーバー停止中に届いた等）
  * ときに、ポータル上の状態と請求履歴を Stripe に合わせ直すための保険。
+ * 税（GST/HST の率と登録番号）も今の設定（config/tax.php・会社の州）に合わせる。
+ * 銀行口座の確認待ちの契約は、確認が済んでいれば始め、失敗していれば待ちを解く。
  */
-Artisan::command('subscriptions:sync', function (StripeBilling $stripe, SubscriptionSync $sync) {
+Artisan::command('subscriptions:sync', function (StripeBilling $stripe, SubscriptionSync $sync, BankDebitSetup $bank) {
     if (! $stripe->enabled()) {
         $this->warn('STRIPE_SECRET is not set — nothing to sync.');
 
         return;
     }
 
-    $rows = Subscription::whereNotNull('stripe_subscription_id')
+    $waiting = Subscription::with('company')->whereNotNull('stripe_setup_intent_id')
+        ->whereIn('status', ['pending', 'incomplete_expired'])
+        ->get();
+
+    foreach ($waiting as $row) {
+        try {
+            $bank->reconcile($row);
+            $row->refresh();
+            $this->line("bank setup #{$row->id} {$row->name}: ".($row->awaitsBankVerification() ? 'still waiting' : $row->status));
+        } catch (ApiErrorException $e) {
+            report($e);
+            $this->error("failed bank setup #{$row->id}: {$e->getMessage()}");
+        }
+    }
+
+    $rows = Subscription::with('company')->whereNotNull('stripe_subscription_id')
         // 解約から日が経ったものは Stripe 側でももう動かない。
         ->where(fn ($q) => $q->where('status', '!=', 'canceled')->orWhere('canceled_at', '>', now()->subDays(45)))
         ->get();
 
     foreach ($rows as $row) {
         try {
-            $sync->applySubscription($stripe->retrieveSubscription($row->stripe_subscription_id), $row);
+            $remote = $stripe->retrieveSubscription($row->stripe_subscription_id);
+            if ($row->isLive() && $row->company && ! $stripe->taxIsCurrent($remote, $row->company)) {
+                $remote = $stripe->applyTax($row);
+                $this->line("tax updated #{$row->id} {$row->name}");
+            }
+            $sync->applySubscription($remote, $row);
             foreach ($stripe->invoicesFor($row->stripe_subscription_id) as $invoice) {
                 $sync->applyInvoice($invoice);
             }

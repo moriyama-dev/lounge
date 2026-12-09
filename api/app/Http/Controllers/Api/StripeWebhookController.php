@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Notification;
 use App\Models\Subscription;
+use App\Services\BankDebitSetup;
 use App\Services\StripeBilling;
 use App\Services\SubscriptionSync;
 use Illuminate\Http\Request;
@@ -22,10 +23,11 @@ use Stripe\Exception\SignatureVerificationException;
  *   checkout.session.completed
  *   customer.subscription.created / updated / deleted
  *   invoice.finalized / paid / payment_failed / voided / marked_uncollectible
+ *   setup_intent.succeeded / setup_failed（銀行口座＝口座引き落としの確認。BankDebitSetup）
  */
 class StripeWebhookController extends Controller
 {
-    public function __invoke(Request $request, StripeBilling $stripe, SubscriptionSync $sync)
+    public function __invoke(Request $request, StripeBilling $stripe, SubscriptionSync $sync, BankDebitSetup $bank)
     {
         try {
             $event = $stripe->constructEvent($request->getContent(), (string) $request->header('Stripe-Signature'));
@@ -38,7 +40,20 @@ class StripeWebhookController extends Controller
         try {
             switch ($event->type) {
                 case 'checkout.session.completed':
-                    $this->checkoutCompleted($object, $stripe, $sync);
+                    if (($object->mode ?? null) === 'setup') {
+                        // 銀行口座の登録（サブスクは口座の確認が済んでから作る）。
+                        $bank->sessionCompleted($object);
+                    } else {
+                        $this->checkoutCompleted($object, $stripe, $sync);
+                    }
+                    break;
+
+                case 'setup_intent.succeeded':
+                    $bank->setupSucceeded($object);
+                    break;
+
+                case 'setup_intent.setup_failed':
+                    $bank->setupFailed($object);
                     break;
 
                 case 'customer.subscription.created':
@@ -94,7 +109,8 @@ class StripeWebhookController extends Controller
 
         $remoteId = is_string($session->subscription) ? $session->subscription : $session->subscription->id;
 
-        $local->forceFill(['stripe_subscription_id' => $remoteId])->save();
+        // 先に銀行口座を登録して確認待ちだったなら、その待ちは終わり（カードで始まった）。
+        $local->forceFill(['stripe_subscription_id' => $remoteId, 'stripe_setup_intent_id' => null])->save();
         $sync->applySubscription($stripe->retrieveSubscription($remoteId), $local);
 
         // 「顧客が支払いを登録した」を開発者へ。このイベントは再送されうるので1回だけ。

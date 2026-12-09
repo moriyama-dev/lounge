@@ -25,6 +25,9 @@
               class="inline-flex items-center gap-1 text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full text-xs font-medium">
               ✉ {{ t("companies.invitesPending", c.pending_invites_count) }}
             </span>
+            <span v-if="c.tax" class="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+              {{ c.tax.region }}・{{ c.tax.label }} {{ c.tax.rate }}%
+            </span>
             <span v-if="c.website" class="text-gray-400">
               <a :href="c.website" target="_blank" @click.stop class="hover:text-indigo-500">{{ c.website }}</a>
             </span>
@@ -137,6 +140,16 @@
               <option v-for="tz in timezones" :key="tz" :value="tz">{{ tz }}</option>
             </select>
           </div>
+          <div v-if="taxRegions.length">
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t("companies.taxRegion") }}</label>
+            <select v-model="form.tax_region"
+              class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option v-for="r in taxRegions" :key="r.region" :value="r.region">
+                {{ regionName(r.region) }} — {{ r.label }} {{ r.rate }}%
+              </option>
+            </select>
+            <p class="text-xs text-gray-400 mt-1">{{ t("companies.taxRegionHint") }}</p>
+          </div>
           <p v-if="formError" class="text-red-500 text-sm">{{ formError }}</p>
           <div class="flex gap-3 justify-end pt-2">
             <button type="button" @click="showFormModal = false" class="px-4 py-2 border rounded-lg">{{ t("common.cancel") }}</button>
@@ -189,8 +202,11 @@ import api from '../api'
 import InviteLinkPanel from '../components/InviteLinkPanel.vue'
 import { activeDateLocale } from '../i18n'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const companies = ref([])
+// 州・準州ごとの GST/HST（サーバーの config/tax.php）。サブスクの請求に足す税の率になる。
+const taxRegions = ref([])
+const DEFAULT_TAX_REGION = 'ON'
 const loading = ref(true)
 const detail = ref(null)
 const detailLoading = ref(false)
@@ -206,7 +222,7 @@ const inviteUrl = ref('')
 const inviteLoading = ref(false)
 const inviteError = ref('')
 
-const form = ref({ name: '', slug: '', website: '', timezone: 'America/Toronto' })
+const form = ref({ name: '', slug: '', website: '', timezone: 'America/Toronto', tax_region: DEFAULT_TAX_REGION })
 const timezones = [
   'America/Toronto','America/New_York','America/Chicago','America/Denver',
   'America/Los_Angeles','America/Vancouver','Europe/London','Europe/Paris',
@@ -226,9 +242,15 @@ async function fetchCompanies() {
   try {
     const res = await api.get('/companies')
     companies.value = res.data?.data || res.data || []
+    taxRegions.value = res.data?.meta?.tax_regions || []
   } finally {
     loading.value = false
   }
+}
+
+function regionName(code) {
+  const k = 'taxRegions.' + code
+  return te(k) ? t(k) : code
 }
 
 async function openDetail(c) {
@@ -244,14 +266,14 @@ async function openDetail(c) {
 
 function openCreate() {
   editingId.value = null
-  form.value = { name: '', slug: '', website: '', timezone: 'America/Toronto' }
+  form.value = { name: '', slug: '', website: '', timezone: 'America/Toronto', tax_region: DEFAULT_TAX_REGION }
   formError.value = ''
   showFormModal.value = true
 }
 
 function openEdit(c) {
   editingId.value = c.id
-  form.value = { name: c.name, slug: c.slug, website: c.website || '', timezone: c.timezone }
+  form.value = { name: c.name, slug: c.slug, website: c.website || '', timezone: c.timezone, tax_region: c.tax_region || DEFAULT_TAX_REGION }
   formError.value = ''
   showFormModal.value = true
 }

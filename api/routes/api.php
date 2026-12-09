@@ -162,12 +162,13 @@ Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
     /*
      * サブスク（会社ごとの定期契約。課金は Stripe が行う）。
      * 一覧・詳細は顧客も読める（自社のものだけ。Subscription::visibleTo）。
-     * checkout は顧客本人だけ（カードを入れる人）、作成・変更・解約は開発者だけ。
+     * checkout・verify-bank は顧客本人だけ（カード・口座を入れる人）、作成・変更・解約は開発者だけ。
      */
     Route::get('/billing/subscriptions', [SubscriptionController::class, 'index']);
     Route::get('/billing/subscriptions/{subscription}', [SubscriptionController::class, 'show']);
     Route::middleware('throttle:billing-redirect')->group(function () {
         Route::post('/billing/subscriptions/{subscription}/checkout', [SubscriptionController::class, 'checkout']);
+        Route::post('/billing/subscriptions/{subscription}/verify-bank', [SubscriptionController::class, 'verifyBank']);
         Route::post('/billing/portal', [SubscriptionController::class, 'portal']);
     });
     Route::middleware('role:developer')->group(function () {
