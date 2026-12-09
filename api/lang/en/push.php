@@ -77,6 +77,26 @@ return [
         'title' => 'A new client joined from an invitation',
         'body' => ':actor_name (:email) at :company_name',
     ],
+    'own_passkey_added' => [
+        'title' => 'A passkey was added to your account',
+        'body' => 'Device: :device. If this wasn\'t you, contact Takumi Web Services right away.',
+    ],
+    'passkey_added' => [
+        'title' => 'A passkey was added',
+        'body' => ':actor_name (:email) added ":device"',
+    ],
+    'own_email_changed' => [
+        'title' => 'Your sign-in email address was changed',
+        'body' => 'New address: :email. If this wasn\'t you, contact Takumi Web Services right away.',
+    ],
+    'email_changed' => [
+        'title' => 'An email address was changed',
+        'body' => ':actor_name: :old_email → :email',
+    ],
+    'own_password_changed' => [
+        'title' => 'Your password was changed',
+        'body' => 'If this wasn\'t you, sign in with your passkey and change it right away.',
+    ],
     'passkey_link_used' => [
         'title' => 'A passkey link was used',
         'body' => 'A passkey was added to :actor_name (:email)',

@@ -24,7 +24,8 @@
         </div>
       </div>
 
-      <div class="bg-white rounded-xl shadow p-6 space-y-4">
+      <div v-if="!decidable" class="bg-white rounded-xl shadow p-6 text-sm text-gray-500">{{ t("clientTask.closed") }}</div>
+      <div v-else class="bg-white rounded-xl shadow p-6 space-y-4">
         <div class="flex gap-4">
           <button @click="approve"
             class="flex-1 bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-700">{{ t("clientTask.approve") }}</button>
@@ -60,6 +61,8 @@ const showReject = ref(false)
 const comment = ref("")
 const message = ref("")
 const success = ref(false)
+// 承認・差し戻しができる状態か（下書き・公開済みはできない。TaskController::DECIDABLE と揃える）。
+const decidable = computed(() => ["pending_review", "approved", "rejected"].includes(task.value?.status))
 let projectId = null
 
 const msgClass = computed(() =>

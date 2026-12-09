@@ -186,8 +186,9 @@
                 <span class="block text-xs text-gray-400">{{ t("clients.linkRevokeHelp") }}</span>
               </span>
             </label>
+            <ReauthPrompt v-if="passkeyModal.reauth" :method="passkeyModal.reauth" @done="issuePasskeyLink(true)" />
             <p v-if="passkeyModal.error" class="text-sm text-red-500">{{ passkeyModal.error }}</p>
-            <button @click="issuePasskeyLink" :disabled="passkeyModal.busy"
+            <button @click="issuePasskeyLink()" :disabled="passkeyModal.busy"
               :class="passkeyModal.revokeExisting ? 'border-red-300 text-red-700 hover:bg-red-50' : 'border-indigo-300 text-indigo-700 hover:bg-indigo-50'"
               class="w-full text-sm border px-3 py-2 rounded-lg disabled:opacity-50 cursor-pointer">
               {{ t("clients.linkIssue") }}
@@ -315,6 +316,8 @@ import { useRouter } from 'vue-router'
 import api from '../api'
 import { useAuthStore } from '../stores/auth'
 import InviteLinkPanel from '../components/InviteLinkPanel.vue'
+import ReauthPrompt from '../components/ReauthPrompt.vue'
+import { reauthMethod } from '../services/passkey'
 import { activeDateLocale } from '../i18n'
 
 const { t } = useI18n()
@@ -344,6 +347,7 @@ const inviteModal = reactive({
 const passkeyModal = reactive({
   client: null, items: [], loading: false, busy: false,
   pendingLink: null, revokeExisting: false, linkToken: null, error: null,
+  reauth: null, // ログインから 10 分を過ぎて本人確認が要るとき、その方法
 })
 const editModal = reactive({
   open: false,
@@ -475,7 +479,7 @@ async function saveEdit() {
 
 // Remove client
 async function openPasskeys(c) {
-  Object.assign(passkeyModal, { client: c, items: [], pendingLink: null, revokeExisting: false, linkToken: null, error: null })
+  Object.assign(passkeyModal, { client: c, items: [], pendingLink: null, revokeExisting: false, linkToken: null, error: null, reauth: null })
   passkeyModal.loading = true
   try {
     const res = await api.get(`/clients/${c.id}/passkeys`)
@@ -506,12 +510,14 @@ function passkeyLinkUrl(token) {
   return `${window.location.origin}/passkey-link/${token}`
 }
 
-async function issuePasskeyLink() {
+// confirmed: 本人確認の後に続けるとき（確認の質問は済んでいる）。
+async function issuePasskeyLink(confirmed = false) {
   const c = passkeyModal.client
-  if (passkeyModal.revokeExisting
+  if (!confirmed && passkeyModal.revokeExisting
     && !window.confirm(t("clients.linkRevokeConfirm", { name: c.name, count: passkeyModal.items.length }))) return
   passkeyModal.busy = true
   passkeyModal.error = null
+  passkeyModal.reauth = null
   try {
     const res = await api.post(`/clients/${c.id}/passkey-links`, { revoke_existing: passkeyModal.revokeExisting })
     passkeyModal.linkToken = res.data.token
@@ -519,8 +525,10 @@ async function issuePasskeyLink() {
       passkeyModal.items = []
       c.passkeys_count = 0
     }
-  } catch {
-    passkeyModal.error = t("clients.linkFailed")
+  } catch (e) {
+    // ログインから 10 分を過ぎている。本人確認の後に続ける。
+    if (reauthMethod(e)) passkeyModal.reauth = reauthMethod(e)
+    else passkeyModal.error = t("clients.linkFailed")
   } finally {
     passkeyModal.busy = false
   }

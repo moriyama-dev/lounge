@@ -74,6 +74,24 @@ class AppServiceProvider extends ServiceProvider
             ->by('passkey-login:'.$request->ip()));
 
         // 本人のパスキーの登録・名前の変更・削除。人の手で打つ操作。
+        // メールアドレスの変更の依頼（確認メールを送る）。1 人 1 時間に 5 回まで。
+        RateLimiter::for('email-change', fn (Request $request) => Limit::perHour(5)
+            ->by('email-change:'.$this->actorKey($request)));
+
+        // 確認リンクを開いた人のコードの入力。リンクごとの回数（5 回）とは別に、接続元ごとにも抑える。
+        RateLimiter::for('email-change-verify', fn (Request $request) => Limit::perMinute(20)
+            ->by('email-change-verify:'.$request->ip()));
+
+        // パスワードを忘れた。メールの送りつけを抑える（接続元ごと・アドレスごと）。
+        RateLimiter::for('forgot-password', fn (Request $request) => [
+            Limit::perMinutes(15, 10)->by('forgot:ip:'.$request->ip()),
+            Limit::perHour(3)->by('forgot:email:'.mb_strtolower((string) $request->input('email'))),
+        ]);
+
+        // パスワードの再設定（リンクから新しいパスワードを送る）。トークンの総当たりを抑える。
+        RateLimiter::for('reset-password', fn (Request $request) => Limit::perMinutes(15, 10)
+            ->by('reset:ip:'.$request->ip()));
+
         RateLimiter::for('passkeys', fn (Request $request) => Limit::perMinute(20)
             ->by('passkeys:'.$this->actorKey($request)));
 
@@ -114,6 +132,16 @@ class AppServiceProvider extends ServiceProvider
         // 依頼キュー・推薦文・紹介の書き込み。人の手で打つ操作なので、正常なら数件/分。
         RateLimiter::for('work-requests', fn (Request $request) => Limit::perMinute(60)
             ->by('requests:'.$this->actorKey($request)));
+
+        // ホワイトボード。保存は自動保存（最短 1 秒おき）の 2 倍、作成・複製は人の手で押す操作。
+        RateLimiter::for('board-save', fn (Request $request) => Limit::perMinute(120)
+            ->by('board-save:'.$this->actorKey($request)));
+        RateLimiter::for('board-create', fn (Request $request) => Limit::perMinute(20)
+            ->by('board-create:'.$this->actorKey($request)));
+
+        // メッセージの投稿。1通ごとにメンバー全員へスマホ通知が飛ぶので、通知の連打の天井。
+        RateLimiter::for('messages', fn (Request $request) => Limit::perMinute(30)
+            ->by('messages:'.$this->actorKey($request)));
 
         // 通知の購読・設定・テスト送信。テスト送信は外部の配信サーバーを叩くので抑える。
         RateLimiter::for('push', fn (Request $request) => Limit::perMinute(20)

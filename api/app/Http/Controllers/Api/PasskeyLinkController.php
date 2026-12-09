@@ -31,7 +31,7 @@ class PasskeyLinkController extends Controller
         $data = $request->validate(['revoke_existing' => ['sometimes', 'boolean']]);
         $revoke = (bool) ($data['revoke_existing'] ?? false);
 
-        [$link, $token] = $this->recovery->issue($user, $request->user()->id, PasskeyLink::TTL_HOURS, $revoke);
+        [$link, $token] = $this->recovery->issue($user, $request->user()->id, PasskeyLink::TTL_HOURS * 60, $revoke);
 
         return response()->json([
             'id' => $link->id,
@@ -49,6 +49,34 @@ class PasskeyLinkController extends Controller
         }
 
         PasskeyLink::where('user_id', $user->id)->whereNull('used_at')->delete();
+
+        return response()->noContent();
+    }
+
+    // --- 本人（パスキー画面の「別の端末を追加」） -----------------------------
+
+    /**
+     * 自分のアカウントに、別の端末（スマホなど）のパスキーを足すリンクを発行する。
+     * パソコンの画面に QR コードで出し、その場でスマホで読んでもらう。有効期間は短く（10 分）、1回きり。
+     * リンクはアカウントの鍵になるので、ルート側で recent-auth（ログインか本人確認から 10 分以内）を求める。
+     */
+    public function storeOwn(Request $request)
+    {
+        $user = $request->user();
+
+        [$link, $token] = $this->recovery->issue($user, $user->id, PasskeyLink::SELF_TTL_MINUTES, false);
+
+        return response()->json([
+            'id' => $link->id,
+            'url' => PasskeyLink::url($token),
+            'expires_at' => $link->expires_at,
+        ], 201);
+    }
+
+    /** 自分のアカウントの未使用のリンクを取り消す。 */
+    public function destroyOwn(Request $request)
+    {
+        PasskeyLink::where('user_id', $request->user()->id)->whereNull('used_at')->delete();
 
         return response()->noContent();
     }

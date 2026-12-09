@@ -7,6 +7,7 @@ use App\Http\Resources\BoardResource;
 use App\Models\Board;
 use App\Models\Project;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * ホワイトボード（「イメージ」）。
@@ -22,6 +23,14 @@ class BoardController extends Controller
 
     /** 一覧サムネイル（SVG 文字列）の上限。 */
     public const MAX_THUMBNAIL_BYTES = 200 * 1024;
+
+    /**
+     * 1人が持てるボードの数と、中身の合計の上限（持ち主ごと）。
+     * 1枚 8MB の上限だけだと、複製を繰り返すだけで DB の容量を埋められる（2026-12-08）。
+     */
+    public const MAX_BOARDS_PER_USER = 200;
+
+    public const MAX_TOTAL_BYTES_PER_USER = 100 * 1024 * 1024;
 
     public function index(Request $request)
     {
@@ -47,6 +56,7 @@ class BoardController extends Controller
 
         $this->assertContentSize($validated['content'] ?? null);
         $this->assertProjectAccess($request, $validated['project_id'] ?? null);
+        $this->assertQuota($request->user()->id, $this->sizeOf($validated['content'] ?? null), newBoard: true);
 
         $board = Board::create([
             'user_id' => $request->user()->id,
@@ -87,6 +97,8 @@ class BoardController extends Controller
 
         if (array_key_exists('content', $validated)) {
             $this->assertContentSize($validated['content']);
+            // 合計は持ち主の分として数える（共有先の人が書き足しても同じ）。
+            $this->assertQuota($board->user_id, $this->sizeOf($validated['content']), except: $board->id);
         }
 
         // 共有先（案件）を付け替えられるのは持ち主と開発者だけ。
@@ -118,6 +130,7 @@ class BoardController extends Controller
     public function duplicate(Request $request, Board $board)
     {
         $this->assertVisible($request, $board);
+        $this->assertQuota($request->user()->id, $this->sizeOf($board->content), newBoard: true);
 
         $copy = Board::create([
             'user_id' => $request->user()->id,
@@ -155,6 +168,24 @@ class BoardController extends Controller
         $project = Project::findOrFail($projectId);
         if (! $user->companies()->whereKey($project->company_id)->exists()) {
             abort(403, 'Forbidden');
+        }
+    }
+
+    private function sizeOf(?array $content): int
+    {
+        return $content === null ? 0 : strlen(json_encode($content));
+    }
+
+    /** 持ち主のボードの数と合計サイズの上限。超えるなら 422（board_limit）。 */
+    private function assertQuota(int $ownerId, int $addingBytes, bool $newBoard = false, ?int $except = null): void
+    {
+        $boards = Board::where('user_id', $ownerId)->when($except, fn ($q) => $q->whereKeyNot($except));
+
+        $tooMany = $newBoard && (clone $boards)->count() >= self::MAX_BOARDS_PER_USER;
+        $tooBig = (int) (clone $boards)->sum(DB::raw('LENGTH(content)')) + $addingBytes > self::MAX_TOTAL_BYTES_PER_USER;
+
+        if ($tooMany || $tooBig) {
+            abort(response()->json(['message' => 'Board storage limit reached.', 'board_limit' => true], 422));
         }
     }
 

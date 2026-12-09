@@ -14,6 +14,12 @@ class PasskeyLink extends Model
     /** 管理画面から発行するときの有効期間（時間）。招待と同じく 72 時間以内。 */
     public const TTL_HOURS = 72;
 
+    /**
+     * 本人がパスキー画面で、自分の別の端末を足すために発行するときの有効期間（分）。
+     * パソコンの画面の QR をその場でスマホで読む使い方なので短くする。
+     */
+    public const SELF_TTL_MINUTES = 10;
+
     protected $fillable = ['user_id', 'created_by', 'token_hash', 'revoked_existing', 'expires_at', 'used_at'];
 
     protected $hidden = ['token_hash'];
@@ -30,7 +36,7 @@ class PasskeyLink extends Model
      *
      * @return array{0: self, 1: string}
      */
-    public static function issue(User $user, ?int $createdBy, int $hours = self::TTL_HOURS, bool $revokedExisting = false): array
+    public static function issue(User $user, ?int $createdBy, int $minutes = self::TTL_HOURS * 60, bool $revokedExisting = false): array
     {
         $token = Str::random(64);
 
@@ -41,7 +47,7 @@ class PasskeyLink extends Model
             'created_by' => $createdBy,
             'token_hash' => self::hashToken($token),
             'revoked_existing' => $revokedExisting,
-            'expires_at' => now()->addHours($hours),
+            'expires_at' => now()->addMinutes($minutes),
         ]);
 
         return [$link, $token];
@@ -71,6 +77,12 @@ class PasskeyLink extends Model
     public function isExpired(): bool
     {
         return $this->expires_at->isPast();
+    }
+
+    /** 本人が自分で発行したリンクか（パスキー画面の「別の端末を追加」）。 */
+    public function isSelfIssued(): bool
+    {
+        return $this->created_by !== null && $this->created_by === $this->user_id;
     }
 
     public function isUsed(): bool

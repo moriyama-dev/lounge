@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\BoardController;
@@ -50,6 +51,16 @@ Route::any('/login', fn () => response()->json(['message' => 'Unauthenticated.']
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::get('/auth/methods', [AuthController::class, 'methods']);
 
+// パスワードを忘れた（developer だけ。登録しているメールアドレスに再設定のリンクを送る）。§21
+Route::post('/auth/forgot-password', [AccountController::class, 'forgotPassword'])->middleware('throttle:forgot-password');
+Route::post('/auth/reset-password', [AccountController::class, 'resetPassword'])->middleware('throttle:reset-password');
+
+// メールアドレスの変更の確認（新しいアドレスに届いたリンクを開いた人。未ログインでよい）。§21
+Route::middleware('throttle:email-change-verify')->group(function () {
+    Route::get('/email-changes/{token}', [AccountController::class, 'showEmailChange']);
+    Route::post('/email-changes/{token}', [AccountController::class, 'confirmEmailChange']);
+});
+
 // パスキーでのログイン（CLAUDE.md のログイン仕様）。options は乱数を作ってキャッシュに置くだけ、
 // 検証は署名1回なので bcrypt より安いが、未認証の窓口なので天井を付ける。
 Route::middleware('throttle:passkey-login')->group(function () {
@@ -88,11 +99,30 @@ Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
     // 本人のパスキーの管理。書き込みは「この顧客として見る」からは 403（view-as ミドルウェア）。
     Route::get('/passkeys', [PasskeyController::class, 'index']);
     Route::middleware('throttle:passkeys')->group(function () {
-        Route::post('/passkeys/options', [PasskeyController::class, 'registerOptions']);
-        Route::post('/passkeys', [PasskeyController::class, 'register']);
+        // 本人確認（パスキー）。ログインから時間がたっていても、確認から 10 分は下の recent-auth を通る。
+        Route::post('/auth/reauth/options', [PasskeyController::class, 'reauthOptions']);
+        Route::post('/auth/reauth', [PasskeyController::class, 'reauth']);
+        // 自分の未使用のリンクの取り消し（/passkeys/{passkey} より先に置く）。
+        Route::delete('/passkeys/link', [PasskeyLinkController::class, 'destroyOwn']);
         Route::patch('/passkeys/{passkey}', [PasskeyController::class, 'update']);
-        Route::delete('/passkeys/{passkey}', [PasskeyController::class, 'destroy']);
+        // 追加・削除はログインまたは本人確認から 10 分以内だけ（App\Services\RecentAuth）。
+        // ログイン状態を盗まれただけで、自分のパスキーを足されたり消されたりしないように。
+        Route::middleware('recent-auth')->group(function () {
+            Route::post('/passkeys/options', [PasskeyController::class, 'registerOptions']);
+            Route::post('/passkeys', [PasskeyController::class, 'register']);
+            Route::delete('/passkeys/{passkey}', [PasskeyController::class, 'destroy']);
+            // 自分の別の端末（スマホなど）を足すリンク。パスキー画面に QR コードで出す（10 分・1回きり）。
+            Route::post('/passkeys/link', [PasskeyLinkController::class, 'storeOwn']);
+        });
     });
+
+    // ログイン用メールアドレス（全員）とパスワード（developer だけ）。画面はパスキーの設定画面。§21
+    Route::get('/account/email-change', [AccountController::class, 'emailChange']);
+    Route::delete('/account/email-change', [AccountController::class, 'cancelEmailChange']);
+    Route::post('/account/email-change', [AccountController::class, 'requestEmailChange'])
+        ->middleware(['throttle:email-change', 'recent-auth']);
+    Route::put('/account/password', [AccountController::class, 'updatePassword'])
+        ->middleware(['role:developer', 'throttle:passkeys', 'recent-auth']);
 
     // Companies (developer only)
     Route::middleware('role:developer')->group(function () {
@@ -106,9 +136,11 @@ Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
         Route::post('/companies/{company}/invitations', [InvitationController::class, 'store']);
     });
 
-    // Invitations (developer only)
-    Route::get('/invitations', [InvitationController::class, 'globalIndex']);
-    Route::delete('/invitations/{invitation}', [InvitationController::class, 'destroy']);
+    // Invitations (developer only)。コントローラの if に加えてルートでも閉じる（§14-4）。
+    Route::middleware('role:developer')->group(function () {
+        Route::get('/invitations', [InvitationController::class, 'globalIndex']);
+        Route::delete('/invitations/{invitation}', [InvitationController::class, 'destroy']);
+    });
 
     /*
      * 自分が案件を作れる会社の一覧。/companies と違って顧客も引ける
@@ -196,7 +228,8 @@ Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
 
         // Messages
         Route::get('/projects/{project}/messages', [MessageController::class, 'index']);
-        Route::post('/projects/{project}/messages', [MessageController::class, 'store']);
+        // 1通ごとに案件のメンバー全員へお知らせとスマホ通知が飛ぶので、連打で通知を埋められないように。
+        Route::post('/projects/{project}/messages', [MessageController::class, 'store'])->middleware('throttle:messages');
 
         /*
          * Video calls. The heavy lifting is peer-to-peer in the browser; these
@@ -232,7 +265,8 @@ Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
         Route::get('/clients/{user}/passkeys', [ClientController::class, 'passkeys']);
         Route::delete('/clients/{user}/passkeys/{passkey}', [ClientController::class, 'revokePasskey']);
         // パスキー追加リンク（どの端末でも入れなくなった顧客に送る）の発行と取り消し。
-        Route::post('/clients/{user}/passkey-links', [PasskeyLinkController::class, 'store']);
+        // 発行はログインまたは本人確認から 10 分以内だけ（developer のログイン状態を盗まれても、顧客のアカウントを奪うリンクを作られないように）。
+        Route::post('/clients/{user}/passkey-links', [PasskeyLinkController::class, 'store'])->middleware('recent-auth');
         Route::delete('/clients/{user}/passkey-links', [PasskeyLinkController::class, 'destroy']);
         // この顧客として見る（閲覧専用。App\Services\ViewAs）
         Route::post('/clients/{user}/view-as', [ClientController::class, 'viewAs']);
@@ -252,11 +286,17 @@ Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
      * Visibility is decided inside the controller (Board::visibleTo).
      */
     Route::get('/boards', [BoardController::class, 'index']);
-    Route::post('/boards', [BoardController::class, 'store']);
     Route::get('/boards/{board}', [BoardController::class, 'show']);
-    Route::put('/boards/{board}', [BoardController::class, 'update']);
-    Route::delete('/boards/{board}', [BoardController::class, 'destroy']);
-    Route::post('/boards/{board}/duplicate', [BoardController::class, 'duplicate']);
+    // 自動保存は最短 1 秒おき（60/分）なので、その 2 倍を天井にする。
+    Route::middleware('throttle:board-save')->group(function () {
+        Route::put('/boards/{board}', [BoardController::class, 'update']);
+        Route::delete('/boards/{board}', [BoardController::class, 'destroy']);
+    });
+    // 作成と複製は人の手で押す操作。複製は小さな要求で最大 8MB を書き込めるので強めに抑える。
+    Route::middleware('throttle:board-create')->group(function () {
+        Route::post('/boards', [BoardController::class, 'store']);
+        Route::post('/boards/{board}/duplicate', [BoardController::class, 'duplicate']);
+    });
 
     /*
      * 端末への通知（Web Push）。購読は端末ごと、受け取る分類のオン・オフは利用者ごと。

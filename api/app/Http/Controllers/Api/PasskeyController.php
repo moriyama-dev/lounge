@@ -7,6 +7,7 @@ use App\Http\Resources\UserResource;
 use App\Models\Passkey;
 use App\Services\PasskeyException;
 use App\Services\Passkeys;
+use App\Services\RecentAuth;
 use Illuminate\Http\Request;
 
 /**
@@ -50,6 +51,40 @@ class PasskeyController extends Controller
         ]);
     }
 
+    // --- 本人確認（認証済み。App\Services\RecentAuth） ---------------------
+
+    public function reauthOptions()
+    {
+        return response()->json($this->passkeys->requestOptions());
+    }
+
+    /**
+     * ログイン中の本人のパスキーで確認できたら、このログイン状態を 10 分間「最近」にする。
+     * 失敗は 401 ではなく 422（画面は 401 をログアウト扱いにするため）。
+     */
+    public function reauth(Request $request)
+    {
+        $data = $request->validate([
+            'ceremony' => ['required', 'string', 'max:64'],
+            'credential' => ['required', 'array'],
+        ]);
+
+        try {
+            $user = $this->passkeys->authenticate($data['ceremony'], $data['credential']);
+        } catch (PasskeyException) {
+            return response()->json(['message' => 'The passkey could not be verified.'], 422);
+        }
+
+        // 別の人のパスキーでは確認にならない。
+        if ($user->id !== $request->user()->id) {
+            return response()->json(['message' => 'The passkey could not be verified.'], 422);
+        }
+
+        RecentAuth::mark($request);
+
+        return response()->json(['ok' => true, 'minutes' => RecentAuth::WINDOW_MINUTES]);
+    }
+
     // --- 本人のパスキーの管理（認証済み） -----------------------------------
 
     public function index(Request $request)
@@ -83,6 +118,8 @@ class PasskeyController extends Controller
         } catch (PasskeyException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+
+        $this->passkeys->notifyAdded($request->user(), $passkey);
 
         return response()->json(['data' => $this->present($passkey)], 201);
     }

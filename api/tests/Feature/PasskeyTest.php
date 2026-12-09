@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Notification;
 use App\Models\Passkey;
+use App\Models\PasskeyLink;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -384,5 +386,108 @@ class PasskeyTest extends TestCase
         $this->register($user)->assertCreated();
 
         $this->getJson('/auth/me')->assertJsonMissingPath('data.webauthn_id');
+    }
+
+    // ------------------------------------------------------------ 本人確認（RecentAuth）
+
+    /** 本物のトークン（DB の行）でログインした状態にし、そのトークンを返す。 */
+    private function signedInWithRealToken(User $user): string
+    {
+        $this->app['auth']->forgetGuards();
+        $user->setRelation('tokens', collect());
+
+        return $user->createToken('passkey')->plainTextToken;
+    }
+
+    public function test_adding_or_deleting_a_passkey_needs_a_recent_sign_in(): void
+    {
+        $user = User::factory()->client()->create();
+        $this->register($user)->assertCreated();
+        $passkey = $user->passkeys()->first();
+        $token = $this->signedInWithRealToken($user);
+
+        // ログイン直後は通る。
+        $this->withToken($token)->postJson('/passkeys/options')->assertOk();
+
+        // 11 分後（盗まれたログイン状態の想定）は、追加も削除も 403。パスキーがあるので確認方法は passkey。
+        $this->travel(11)->minutes();
+        $this->withToken($token)->postJson('/passkeys/options')
+            ->assertForbidden()->assertJson(['reauth_required' => true, 'method' => 'passkey']);
+        $this->withToken($token)->deleteJson("/passkeys/{$passkey->id}")->assertForbidden();
+        $this->assertSame(1, $user->passkeys()->count());
+
+        // 名前の変更は対象外。
+        $this->withToken($token)->patchJson("/passkeys/{$passkey->id}", ['name' => 'My phone'])->assertOk();
+    }
+
+    public function test_confirming_with_my_own_passkey_opens_the_window_for_ten_minutes(): void
+    {
+        $user = User::factory()->client()->create();
+        $this->register($user)->assertCreated();
+        $token = $this->signedInWithRealToken($user);
+        $this->travel(11)->minutes();
+
+        $options = $this->withToken($token)->postJson('/auth/reauth/options')->assertOk()->json();
+        $this->withToken($token)->postJson('/auth/reauth', [
+            'ceremony' => $options['ceremony'],
+            'credential' => $this->device->get($options['publicKey']),
+        ])->assertOk();
+
+        $this->withToken($token)->postJson('/passkeys/options')->assertOk();
+
+        // 確認から 10 分を過ぎると、また必要になる。
+        $this->travel(11)->minutes();
+        $this->withToken($token)->postJson('/passkeys/options')->assertForbidden();
+    }
+
+    public function test_someone_elses_passkey_does_not_count_as_confirmation(): void
+    {
+        $owner = User::factory()->client()->create();
+        $this->register($owner)->assertCreated();
+        // この端末（$this->device）には owner のパスキーだけがある。別の人のログイン状態で確認しようとする。
+        $thief = User::factory()->client()->create();
+        $token = $this->signedInWithRealToken($thief);
+        $this->travel(11)->minutes();
+
+        $options = $this->withToken($token)->postJson('/auth/reauth/options')->assertOk()->json();
+        $this->withToken($token)->postJson('/auth/reauth', [
+            'ceremony' => $options['ceremony'],
+            'credential' => $this->device->get($options['publicKey']),
+        ])->assertUnprocessable();
+
+        // パスキーが無い人は「ログインし直して」と返る。
+        $this->withToken($token)->postJson('/passkeys/options')
+            ->assertForbidden()->assertJson(['method' => 'login']);
+    }
+
+    public function test_issuing_a_passkey_link_for_a_client_needs_a_recent_sign_in(): void
+    {
+        $developer = User::factory()->developer()->create();
+        $client = User::factory()->client()->create();
+        $token = $this->signedInWithRealToken($developer);
+        $this->travel(11)->minutes();
+
+        $this->withToken($token)->postJson("/clients/{$client->id}/passkey-links", ['revoke_existing' => false])
+            ->assertForbidden()->assertJson(['reauth_required' => true]);
+        $this->assertSame(0, PasskeyLink::count());
+    }
+
+    public function test_adding_a_passkey_tells_the_owner_and_every_developer(): void
+    {
+        $developers = User::factory()->developer()->count(2)->create();
+        $client = User::factory()->client()->create();
+
+        $this->register($client)->assertCreated();
+
+        $this->assertDatabaseHas('notifications', ['user_id' => $client->id, 'type' => 'own_passkey_added']);
+        foreach ($developers as $developer) {
+            $this->assertDatabaseHas('notifications', ['user_id' => $developer->id, 'type' => 'passkey_added']);
+        }
+
+        // developer 本人が足したときは、本人あての1通だけ（自分に「誰かが足した」は届かない）。
+        $this->register($developers[0])->assertCreated();
+        $this->assertSame(0, Notification::where('user_id', $developers[0]->id)
+            ->where('type', 'passkey_added')->where('data->actor_name', $developers[0]->name)->count());
+        $this->assertDatabaseHas('notifications', ['user_id' => $developers[1]->id, 'type' => 'passkey_added']);
     }
 }

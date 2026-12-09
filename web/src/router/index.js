@@ -6,6 +6,10 @@ const routes = [
   { path: '/login', component: () => import('../views/LoginView.vue'), meta: { guest: true } },
   { path: '/invite/:token', component: () => import('../views/InviteView.vue') },
   { path: '/passkey-link/:token', component: () => import('../views/PasskeyLinkView.vue') },
+  // ログイン用メールアドレスの変更の確認（新しいアドレスに届いたリンク）と、パスワードの再設定（developer）。§21
+  { path: '/email-change/:token', component: () => import('../views/EmailChangeView.vue') },
+  { path: '/forgot-password', component: () => import('../views/ForgotPasswordView.vue'), meta: { guest: true } },
+  { path: '/reset-password/:token', component: () => import('../views/ResetPasswordView.vue') },
   { path: '/dashboard', component: () => import('../views/DashboardView.vue'), meta: { auth: true, role: 'developer' } },
   { path: '/companies', component: () => import('../views/CompaniesView.vue'), meta: { auth: true, role: 'developer' } },
   { path: '/clients', component: () => import('../views/ClientsView.vue'), meta: { auth: true, role: 'developer' } },

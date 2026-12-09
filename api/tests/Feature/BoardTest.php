@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\BoardController;
 use App\Models\Board;
 use App\Models\Project;
 use App\Models\User;
@@ -121,5 +122,48 @@ class BoardTest extends TestCase
         $res = $this->actingAs($dev)->postJson("/boards/{$board->id}/duplicate")->assertCreated();
         $this->assertSame('Orig (copy)', $res->json('data.title'));
         $this->assertSame('x', Board::find($res->json('data.id'))->content['elements'][0]['id']);
+    }
+
+    // 複製の繰り返しで DB を埋められないように、1人あたりの枚数に上限がある（2026-12-08）。
+    public function test_a_user_cannot_go_past_the_board_limit_by_creating_or_duplicating(): void
+    {
+        $client = User::factory()->client()->create();
+        $rows = array_fill(0, BoardController::MAX_BOARDS_PER_USER, [
+            'user_id' => $client->id, 'title' => 'B', 'content' => '{"elements":[]}',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        Board::insert($rows);
+        $board = Board::where('user_id', $client->id)->first();
+
+        $this->actingAs($client)->postJson('/boards', ['title' => 'One more'])
+            ->assertUnprocessable()->assertJson(['board_limit' => true]);
+        $this->actingAs($client)->postJson("/boards/{$board->id}/duplicate")
+            ->assertUnprocessable()->assertJson(['board_limit' => true]);
+
+        // 既存のボードの保存は今まで通りできる。
+        $this->actingAs($client)->putJson("/boards/{$board->id}", ['content' => ['elements' => [['id' => 'a']]]])->assertOk();
+        $this->assertSame(BoardController::MAX_BOARDS_PER_USER, Board::where('user_id', $client->id)->count());
+    }
+
+    public function test_creating_and_duplicating_boards_is_rate_limited(): void
+    {
+        $client = User::factory()->client()->create();
+
+        for ($i = 0; $i < 20; $i++) {
+            $this->actingAs($client)->postJson('/boards', ['title' => "B{$i}"])->assertCreated();
+        }
+        $board = Board::where('user_id', $client->id)->first();
+        $this->actingAs($client)->postJson("/boards/{$board->id}/duplicate")->assertStatus(429);
+    }
+
+    public function test_posting_messages_is_rate_limited(): void
+    {
+        $project = Project::factory()->create();
+        $client = $this->insider($project);
+
+        for ($i = 0; $i < 30; $i++) {
+            $this->actingAs($client)->postJson("/projects/{$project->id}/messages", ['body' => "Hi {$i}"])->assertCreated();
+        }
+        $this->actingAs($client)->postJson("/projects/{$project->id}/messages", ['body' => 'One too many'])->assertStatus(429);
     }
 }

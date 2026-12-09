@@ -16,6 +16,12 @@ use Laravel\Sanctum\PersonalAccessToken as SanctumToken;
  */
 class PersonalAccessToken extends SanctumToken
 {
+    /** 最後に本人確認した時刻（App\Services\RecentAuth）。Sanctum の $casts に足す。 */
+    protected function casts(): array
+    {
+        return ['reauthenticated_at' => 'datetime'];
+    }
+
     protected static function booted(): void
     {
         static::creating(function (self $token) {

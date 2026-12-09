@@ -96,7 +96,8 @@ return [
         'users' => [
             'provider' => 'users',
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
-            'expire' => 60,
+            // 再設定のリンクの有効期間（分）。§21
+            'expire' => 30,
             'throttle' => 60,
         ],
     ],

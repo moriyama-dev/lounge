@@ -1,6 +1,6 @@
 <template>
   <div class="min-h-screen flex items-center justify-center takumi-gradient px-4 relative">
-    <div class="absolute top-5 right-5">
+    <div v-if="!pcOffer" class="absolute top-5 right-5">
       <LangSwitch />
     </div>
     <div class="w-full max-w-md">
@@ -8,9 +8,29 @@
         <img src="/logo.png" alt="Takumi" class="h-16 w-16 object-contain mb-4" />
         <h1 class="font-serif text-3xl font-semibold text-ink text-center leading-tight">Takumi Web Services</h1>
         <div class="takumi-gold-rule mt-3"></div>
-        <p class="text-sm text-gray-500 mt-3">{{ t("login.subtitle") }}</p>
+        <p v-if="!pcOffer" class="text-sm text-gray-500 mt-3">{{ t("login.subtitle") }}</p>
       </div>
-      <div class="takumi-card p-8">
+      <!-- スマホの QR でパソコンにログインした直後。共用 PC なら断れるようにする -->
+      <div v-if="pcOffer" class="takumi-card p-8 space-y-4">
+        <h2 class="font-semibold text-ink text-lg">{{ t("login.offerPc.title") }}</h2>
+        <p class="text-sm text-gray-600 leading-relaxed">{{ t("login.offerPc.lead") }}</p>
+        <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 leading-relaxed">
+          {{ t("login.offerPc.shared") }}
+        </p>
+        <p v-if="pcOfferMessage" :class="pcOfferFailed ? 'text-red-500' : 'text-green-700'" class="text-sm">{{ pcOfferMessage }}</p>
+        <div class="flex flex-col gap-2">
+          <button type="button" @click="registerThisComputer" :disabled="pcOfferBusy || pcOfferDone"
+            class="btn-takumi w-full py-3 font-medium disabled:opacity-50 cursor-pointer">
+            🔑 {{ pcOfferBusy ? t("login.offerPc.registering") : t("login.offerPc.register") }}
+          </button>
+          <button type="button" @click="declineThisComputer" :disabled="pcOfferBusy || pcOfferDone"
+            class="w-full py-2.5 text-sm text-gray-600 hover:text-navy border border-mist rounded-xl disabled:opacity-50 cursor-pointer">
+            {{ t("login.offerPc.decline") }}
+          </button>
+        </div>
+        <p class="text-xs text-gray-500 leading-relaxed">{{ t("login.offerPc.declineHint") }}</p>
+      </div>
+      <div v-else class="takumi-card p-8">
         <!-- アプリ内ブラウザ（LINE・WhatsApp など）ではパスキーが失敗しやすいので、開き直してもらう -->
         <div v-if="inApp" class="mb-5 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 space-y-2">
           <p>{{ t("passkeys.inApp", { app: inApp }) }}</p>
@@ -56,6 +76,8 @@
             class="btn-takumi w-full py-2.5 font-medium disabled:opacity-50">
             {{ loading ? t("login.signingIn") : t("login.signIn") }}
           </button>
+          <router-link v-if="!isDemo" to="/forgot-password"
+            class="block text-center text-xs text-gray-400 hover:text-navy underline">{{ t("login.forgot") }}</router-link>
         </form>
       </div>
 
@@ -78,7 +100,7 @@
         </div>
       </div>
       <!-- スマホにアプリとして追加（ログイン前から案内する） -->
-      <InstallAppCard />
+      <InstallAppCard v-if="!pcOffer" />
     </div>
   </div>
 </template>
@@ -92,7 +114,10 @@ import { useI18n } from "vue-i18n"
 import { useAuthStore } from "../stores/auth"
 import LangSwitch from "../components/LangSwitch.vue"
 import { DEMO_ACCOUNTS, IS_DEMO } from "../demo"
-import { passkeySupported, inAppBrowser, wasCancelled } from "../services/passkey"
+import {
+  passkeySupported, inAppBrowser, wasCancelled, alreadyOnDevice,
+  registerPasskey, shouldOfferThisComputer, declinePcOffer,
+} from "../services/passkey"
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -131,13 +156,52 @@ async function handlePasskey() {
   error.value = ""
   passkeyBusy.value = true
   try {
-    await auth.loginWithPasskey()
-    router.push(home())
+    const attachment = await auth.loginWithPasskey()
+    if (await shouldOfferThisComputer(attachment, auth.user?.id)) pcOffer.value = true
+    else router.push(home())
   } catch (e) {
     if (!wasCancelled(e)) passkeyError.value = t("login.passkeyFailed")
   } finally {
     passkeyBusy.value = false
   }
+}
+
+// 「このパソコンにも登録しますか？」（スマホの QR でパソコンに入った直後だけ出る）
+const pcOffer = ref(false)
+const pcOfferBusy = ref(false)
+const pcOfferDone = ref(false)
+const pcOfferMessage = ref("")
+const pcOfferFailed = ref(false)
+
+async function registerThisComputer() {
+  pcOfferMessage.value = ""
+  pcOfferFailed.value = false
+  pcOfferBusy.value = true
+  try {
+    await registerPasskey({ thisDeviceOnly: true })
+    finishPcOffer(t("login.offerPc.done"))
+  } catch (e) {
+    // このアカウントのパスキーが既にこの端末にある（Google パスワードマネージャーの同期など）。登録済みと同じ扱い。
+    if (alreadyOnDevice(e)) finishPcOffer(t("login.offerPc.done"))
+    // 認証の画面を閉じたときは、もう一度押すか「登録しない」を選べるよう、ここに留まる。
+    else if (!wasCancelled(e)) {
+      pcOfferFailed.value = true
+      pcOfferMessage.value = t("login.offerPc.failed")
+    }
+  } finally {
+    pcOfferBusy.value = false
+  }
+}
+
+function finishPcOffer(message) {
+  pcOfferDone.value = true
+  pcOfferMessage.value = message
+  setTimeout(() => router.push(home()), 1500)
+}
+
+function declineThisComputer() {
+  declinePcOffer(auth.user?.id)
+  router.push(home())
 }
 
 async function copyLink() {

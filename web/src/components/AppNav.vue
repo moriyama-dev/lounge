@@ -183,7 +183,9 @@ function notifPath(n) {
   if (n.type.startsWith('subscription_')) {
     return '/billing?tab=Subscriptions'
   }
-  if (n.type === 'invitation_accepted' || n.type === 'passkey_link_used') return '/clients'
+  if (n.type === 'invitation_accepted' || n.type === 'passkey_link_used' || n.type === 'passkey_added') return '/clients'
+  if (n.type === 'own_passkey_added' || n.type === 'own_email_changed' || n.type === 'own_password_changed') return '/settings/passkeys'
+  if (n.type === 'email_changed') return '/clients'
   // 依頼キュー。PushNotifier::url と揃える。
   if (n.type.startsWith('request_')) return '/requests/' + d.request_id
   if (n.type.startsWith('queue_')) return '/requests?company=' + d.company_id
@@ -214,6 +216,11 @@ function notifMessage(n) {
   if (n.type === 'invoice_sent') return t('notif.invoiceSent', { number: d.invoice_number })
   if (n.type === 'invitation_accepted') return t('notif.invitationAccepted', { company: d.company_name, name: d.actor_name })
   if (n.type === 'passkey_link_used') return t('notif.passkeyLinkUsed', { name: d.actor_name })
+  if (n.type === 'own_passkey_added') return t('notif.ownPasskeyAdded', { device: d.device })
+  if (n.type === 'passkey_added') return t('notif.passkeyAdded', { name: d.actor_name, device: d.device })
+  if (n.type === 'own_email_changed') return t('notif.ownEmailChanged', { email: d.email })
+  if (n.type === 'email_changed') return t('notif.emailChanged', { name: d.actor_name, old: d.old_email, email: d.email })
+  if (n.type === 'own_password_changed') return t('notif.ownPasswordChanged')
   if (n.type === 'call_scheduled') {
     return t('notif.callScheduled', { host: d.host_name, at: formatDate(d.scheduled_at) })
   }

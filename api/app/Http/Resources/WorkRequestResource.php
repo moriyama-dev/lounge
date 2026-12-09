@@ -23,7 +23,8 @@ class WorkRequestResource extends JsonResource
             'video_url' => $this->video_url,
             'requested_due_on' => $this->requested_due_on?->toDateString(),
             'estimate_hours' => $this->estimate_hours,
-            'spent_minutes' => $this->spent_minutes,
+            // 依頼ごとの作業時間は開発者だけ。顧客には今月の合計だけを見せる（§17-1）。
+            'spent_minutes' => $this->when($request->user()?->role === 'developer', fn () => $this->spent_minutes),
             'checklist' => $this->checklist ?? [],
             'delivery_note' => $this->delivery_note,
             'delivery_url' => $this->delivery_url,

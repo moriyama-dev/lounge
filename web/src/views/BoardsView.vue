@@ -336,8 +336,8 @@ async function createBoard(key) {
     const title = key === 'blank' ? t('boards.untitled') : t('boards.templates.' + key)
     const res = await api.post('/boards', { title, content })
     router.push(`/boards/${res.data.data.id}`)
-  } catch {
-    error.value = t('boards.createFailed')
+  } catch (e) {
+    error.value = e.response?.data?.board_limit ? t('boards.limitReached') : t('boards.createFailed')
     creating.value = false
   }
 }
@@ -379,8 +379,8 @@ async function duplicate(b) {
   try {
     const res = await api.post(`/boards/${b.id}/duplicate`)
     boards.value.unshift(res.data.data)
-  } catch {
-    error.value = t('boards.createFailed')
+  } catch (e) {
+    error.value = e.response?.data?.board_limit ? t('boards.limitReached') : t('boards.createFailed')
   }
 }
 

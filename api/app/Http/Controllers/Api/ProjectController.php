@@ -11,6 +11,9 @@ use Illuminate\Validation\Rule;
 
 class ProjectController extends Controller
 {
+    /** projects.status の値（テーブルの enum と同じ）。 */
+    public const STATUSES = ['active', 'completed', 'archived'];
+
     public function index(Request $request)
     {
         $user = $request->user();
@@ -48,8 +51,8 @@ class ProjectController extends Controller
         $validated = $request->validate([
             'company_id' => ['required', 'exists:companies,id'],
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
-            'status' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:10000'],
+            'status' => ['nullable', Rule::in(self::STATUSES)],
             'staging_url' => ['nullable', 'url'],
             'production_url' => ['nullable', 'url'],
             ...self::briefRules(),
@@ -66,6 +69,9 @@ class ProjectController extends Controller
             && ! $user->companies()->whereKey($validated['company_id'])->exists()) {
             return response()->json(['message' => 'Forbidden'], 403);
         }
+
+        // 状態（完了・アーカイブ）を決めるのは開発者だけ。顧客が立てた案件は必ず active で始まる。
+        $validated['status'] = $user->role === 'developer' ? ($validated['status'] ?? 'active') : 'active';
 
         $project = Project::create($validated);
 
@@ -115,7 +121,7 @@ class ProjectController extends Controller
     public function updateStatus(Request $request, Project $project)
     {
         $validated = $request->validate([
-            'status' => ['required', 'string'],
+            'status' => ['required', Rule::in(self::STATUSES)],
         ]);
 
         $project->update(['status' => $validated['status']]);

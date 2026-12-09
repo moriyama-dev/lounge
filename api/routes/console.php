@@ -109,7 +109,7 @@ Artisan::command('passkey:link {email} {--hours=1} {--revoke}', function (string
         return 1;
     }
 
-    [$link, $token] = app(PasskeyRecovery::class)->issue($user, null, $hours, $revoke);
+    [$link, $token] = app(PasskeyRecovery::class)->issue($user, null, $hours * 60, $revoke);
 
     $this->line("user:    {$user->email} ({$user->role})");
     $this->line('expires: '.$link->expires_at->timezone('America/Toronto')->format('Y-m-d H:i T'));

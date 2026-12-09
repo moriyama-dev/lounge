@@ -20,21 +20,23 @@ class PasskeyRecovery
      *
      * @return array{0: PasskeyLink, 1: string}
      */
-    public function issue(User $user, ?int $createdBy, int $hours, bool $revokeExisting): array
+    public function issue(User $user, ?int $createdBy, int $minutes, bool $revokeExisting): array
     {
-        return DB::transaction(function () use ($user, $createdBy, $hours, $revokeExisting) {
+        return DB::transaction(function () use ($user, $createdBy, $minutes, $revokeExisting) {
             if ($revokeExisting) {
                 $user->passkeys()->delete();
                 $user->tokens()->delete();
             }
 
-            return PasskeyLink::issue($user, $createdBy, $hours, $revokeExisting);
+            return PasskeyLink::issue($user, $createdBy, $minutes, $revokeExisting);
         });
     }
 
     /**
      * リンクでパスキーを足す。一度きりの判定は条件付き UPDATE で行い、同時に2回押されても
-     * 足されるのは1つだけ。使われたら developer に知らせる（本人の知らない追加に気づけるように）。
+     * 足されるのは1つだけ。使われたら知らせる（本人の知らない追加に気づけるように）。
+     * 本人が自分で発行したリンク（パスキー画面の「別の端末を追加」）は、ふつうの追加と同じく
+     * 本人と developer に知らせる。developer が発行した復旧のリンクは developer に知らせる。
      *
      * @return User|null 使用済み・期限切れになっていたら null
      *
@@ -44,7 +46,8 @@ class PasskeyRecovery
     {
         $record = $this->passkeys->verifyLinkRegistration($link, $ceremony, $credential);
 
-        $user = DB::transaction(function () use ($link, $record, $userAgent) {
+        $passkey = null;
+        $user = DB::transaction(function () use ($link, $record, $userAgent, &$passkey) {
             $claimed = PasskeyLink::whereKey($link->id)
                 ->whereNull('used_at')
                 ->where('expires_at', '>', now())
@@ -54,12 +57,14 @@ class PasskeyRecovery
                 return null;
             }
 
-            $this->passkeys->savePasskey($link->user, $record, Passkeys::guessDeviceName($userAgent));
+            $passkey = $this->passkeys->savePasskey($link->user, $record, Passkeys::guessDeviceName($userAgent));
 
             return $link->user;
         });
 
-        if ($user) {
+        if ($user && $link->isSelfIssued()) {
+            $this->passkeys->notifyAdded($user, $passkey);
+        } elseif ($user) {
             $this->notifyDevelopers($link, $user);
         }
 

@@ -60,6 +60,12 @@ class PushNotifier
         'invitation_accepted' => null,
         // パスキー追加リンクが使われた。本人の知らない追加に気づけるよう、設定に関係なく送る。
         'passkey_link_used' => null,
+        // 設定画面などからパスキーが足された（本人あて・developer あて）。同じ理由で設定に関係なく送る。
+        'own_passkey_added' => null,
+        'passkey_added' => null,
+        'own_email_changed' => null,
+        'email_changed' => null,
+        'own_password_changed' => null,
         // 設定画面の「テスト通知」。分類の設定に関係なく送る。
         'test' => null,
     ];
@@ -180,7 +186,9 @@ class PushNotifier
             str_starts_with($type, 'testimonial_') || $type === 'referral_received' => '/feedback',
             $type === 'call_incoming' => "/projects/{$project}/calls/".($data['call_id'] ?? ''),
             str_starts_with($type, 'subscription_') => '/billing?tab=Subscriptions',
-            $type === 'invitation_accepted', $type === 'passkey_link_used' => '/clients',
+            $type === 'invitation_accepted', $type === 'passkey_link_used', $type === 'passkey_added' => '/clients',
+            $type === 'own_passkey_added', $type === 'own_email_changed', $type === 'own_password_changed' => '/settings/passkeys',
+            $type === 'email_changed' => '/clients',
             $type === 'test' => '/settings/notifications',
             $project !== null => "/projects/{$project}",
             default => '/',

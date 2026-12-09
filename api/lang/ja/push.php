@@ -77,6 +77,26 @@ return [
         'title' => '招待から新しい顧客が登録しました',
         'body' => ':company_name の :actor_name（:email）',
     ],
+    'own_passkey_added' => [
+        'title' => 'あなたのアカウントにパスキーが追加されました',
+        'body' => '端末: :device。心当たりが無い場合は、すぐに Takumi Web Services にご連絡ください。',
+    ],
+    'passkey_added' => [
+        'title' => 'パスキーが追加されました',
+        'body' => ':actor_name（:email）が「:device」を追加しました',
+    ],
+    'own_email_changed' => [
+        'title' => 'ログイン用メールアドレスを変更しました',
+        'body' => '新しいアドレス: :email。心当たりが無い場合は、すぐに Takumi Web Services にご連絡ください。',
+    ],
+    'email_changed' => [
+        'title' => 'メールアドレスが変更されました',
+        'body' => ':actor_name: :old_email → :email',
+    ],
+    'own_password_changed' => [
+        'title' => 'パスワードを変更しました',
+        'body' => '心当たりが無い場合は、すぐにパスキーでログインしてパスワードを変更してください。',
+    ],
     'passkey_link_used' => [
         'title' => 'パスキー追加リンクが使われました',
         'body' => ':actor_name（:email）にパスキーが追加されました',

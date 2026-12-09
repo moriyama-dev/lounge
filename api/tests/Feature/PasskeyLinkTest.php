@@ -316,7 +316,7 @@ class PasskeyLinkTest extends TestCase
         $this->assertSame(1, $this->developer->passkeys()->count());
 
         // 発行したリンクを開いて使う（コマンドの出力から取るのは難しいので、同じ処理で作る）。
-        [, $token] = app(PasskeyRecovery::class)->issue($this->developer, null, 1, true);
+        [, $token] = app(PasskeyRecovery::class)->issue($this->developer, null, 60, true);
         $this->assertSame(0, $this->developer->passkeys()->count());
 
         $this->redeem($token)->assertCreated()->assertJsonPath('user.role', 'developer');
@@ -327,5 +327,90 @@ class PasskeyLinkTest extends TestCase
     {
         $this->artisan('passkey:link', ['email' => 'nobody@nowhere.test'])->assertFailed();
         $this->assertSame(0, PasskeyLink::count());
+    }
+
+    // ------------------------------------------------------------ 本人が自分で発行（パスキー画面の「別の端末を追加」）
+
+    private function issueOwn(User $user): TestResponse
+    {
+        $this->asGuest();
+
+        return $this->withToken($user->createToken('passkey')->plainTextToken)->postJson('/passkeys/link');
+    }
+
+    public function test_a_signed_in_user_can_issue_a_ten_minute_link_for_their_own_other_device(): void
+    {
+        $this->registerOn($this->oldPhone, $this->client);
+
+        $res = $this->issueOwn($this->client)->assertCreated();
+        $this->assertStringContainsString('/passkey-link/', $res->json('url'));
+        $this->assertArrayNotHasKey('token_hash', $res->json());
+
+        $link = PasskeyLink::sole();
+        $this->assertSame($this->client->id, $link->user_id);
+        $this->assertSame($this->client->id, $link->created_by);
+        $this->assertTrue($link->isSelfIssued());
+        $this->assertEqualsWithDelta(now()->addMinutes(10)->timestamp, $link->expires_at->timestamp, 5);
+        $this->assertSame(PasskeyLink::hashToken(basename($res->json('url'))), $link->token_hash);
+
+        // スマホで開いて作ると、そのスマホでもログインできる。
+        $token = basename($res->json('url'));
+        $this->asGuest();
+        $this->redeem($token)->assertCreated()->assertJsonPath('user.id', $this->client->id);
+        $this->loginWith($this->newPhone)->assertOk()->assertJsonPath('user.id', $this->client->id);
+        $this->assertSame(2, $this->client->passkeys()->count());
+
+        // ふつうの追加と同じく、本人と developer に知らせる。
+        $this->assertTrue(Notification::where('user_id', $this->client->id)->where('type', 'own_passkey_added')->exists());
+        $this->assertTrue(Notification::where('user_id', $this->developer->id)->where('type', 'passkey_added')->exists());
+        $this->assertFalse(Notification::where('type', 'passkey_link_used')->exists());
+    }
+
+    public function test_the_own_link_expires_after_ten_minutes(): void
+    {
+        $token = basename($this->issueOwn($this->client)->assertCreated()->json('url'));
+        $this->asGuest();
+
+        $this->travel(11)->minutes();
+        $this->getJson("/passkey-links/{$token}")->assertStatus(410);
+    }
+
+    public function test_issuing_an_own_link_needs_a_recent_sign_in_or_reauth(): void
+    {
+        $this->registerOn($this->oldPhone, $this->client);
+        $this->asGuest();
+        $bearer = $this->client->createToken('passkey')->plainTextToken;
+
+        $this->travel(11)->minutes();
+        $this->withToken($bearer)->postJson('/passkeys/link')
+            ->assertForbidden()->assertJson(['reauth_required' => true, 'method' => 'passkey']);
+        $this->assertSame(0, PasskeyLink::count());
+
+        $options = $this->withToken($bearer)->postJson('/auth/reauth/options')->assertOk()->json();
+        $this->withToken($bearer)->postJson('/auth/reauth', [
+            'ceremony' => $options['ceremony'],
+            'credential' => $this->oldPhone->get($options['publicKey']),
+        ])->assertOk();
+        $this->withToken($bearer)->postJson('/passkeys/link')->assertCreated();
+    }
+
+    public function test_an_own_link_can_be_cancelled_and_guests_cannot_issue_one(): void
+    {
+        $token = basename($this->issueOwn($this->client)->assertCreated()->json('url'));
+
+        $this->deleteJson('/passkeys/link')->assertNoContent();
+        $this->asGuest();
+        $this->getJson("/passkey-links/{$token}")->assertNotFound();
+
+        $this->postJson('/passkeys/link')->assertUnauthorized();
+        $this->deleteJson('/passkeys/link')->assertUnauthorized();
+    }
+
+    public function test_a_developer_can_issue_an_own_link_too(): void
+    {
+        $token = basename($this->issueOwn($this->developer)->assertCreated()->json('url'));
+        $this->asGuest();
+
+        $this->redeem($token)->assertCreated()->assertJsonPath('user.role', 'developer');
     }
 }

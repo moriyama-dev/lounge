@@ -21,8 +21,11 @@ export const useAuthStore = defineStore("auth", {
       await this.startSession(res.data)
     },
     // パスキー（顔・指紋など）でログイン。ボタンのタップから呼ぶこと。
+    // 使った鍵の種類（"platform" / "cross-platform" / null）を返す。
     async loginWithPasskey() {
-      await this.startSession(await signInWithPasskey())
+      const data = await signInWithPasskey()
+      await this.startSession(data)
+      return data.attachment
     },
     async startSession(data) {
       this.token = data.token

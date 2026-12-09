@@ -162,4 +162,32 @@ class TaskApprovalTest extends TestCase
         $this->postJson("/projects/{$project->id}/tasks/{$task->id}/approve")
             ->assertStatus(401);
     }
+
+    // 公開済みのタスクを client が「差し戻し」に戻せていた（2026-12-08 修正）。
+    public function test_a_published_task_cannot_be_approved_or_sent_back(): void
+    {
+        $project = Project::factory()->create();
+        $client = $this->clientOf($project);
+        $task = Task::factory()->for($project)->create(['status' => 'deployed']);
+
+        $this->actingAs($client, 'sanctum')
+            ->postJson("/projects/{$project->id}/tasks/{$task->id}/reject", ['comment' => 'Undo'])->assertStatus(409);
+        $this->actingAs($client, 'sanctum')
+            ->postJson("/projects/{$project->id}/tasks/{$task->id}/approve")->assertStatus(409);
+
+        $this->assertSame('deployed', $task->fresh()->status);
+        $this->assertSame(0, TaskApproval::where('task_id', $task->id)->count());
+    }
+
+    // comment に配列を送ると 500 になっていた。
+    public function test_an_approval_comment_must_be_text(): void
+    {
+        $project = Project::factory()->create();
+        $client = $this->clientOf($project);
+        $task = Task::factory()->for($project)->create(['status' => 'pending_review']);
+
+        $this->actingAs($client, 'sanctum')
+            ->postJson("/projects/{$project->id}/tasks/{$task->id}/approve", ['comment' => ['x']])->assertStatus(422);
+        $this->assertSame('pending_review', $task->fresh()->status);
+    }
 }

@@ -79,17 +79,31 @@ class TaskController extends Controller
         return new TaskResource($task->load('creator'));
     }
 
+    /**
+     * client が承認・差し戻しできる状態。確認待ちのほか、一度決めた後の言い直し（差し戻し → 承認など）も
+     * 認める（記録は追記だけ）。下書き（まだ見せていない）と公開済みは動かせない（2026-12-08）。
+     */
+    private const DECIDABLE = ['pending_review', 'approved', 'rejected'];
+
     public function approve(Request $request, Project $project, Task $task)
     {
         if ($request->user()->role !== 'client') {
             return response()->json(['message' => 'Forbidden'], 403);
         }
 
+        if (! in_array($task->status, self::DECIDABLE, true)) {
+            return response()->json(['message' => 'This task cannot be approved now.'], 409);
+        }
+
+        $validated = $request->validate([
+            'comment' => ['nullable', 'string', 'max:2000'],
+        ]);
+
         TaskApproval::create([
             'task_id' => $task->id,
             'user_id' => $request->user()->id,
             'action' => 'approved',
-            'comment' => $request->input('comment'),
+            'comment' => $validated['comment'] ?? null,
         ]);
 
         $task->update(['status' => 'approved']);
@@ -120,8 +134,12 @@ class TaskController extends Controller
             return response()->json(['message' => 'Forbidden'], 403);
         }
 
+        if (! in_array($task->status, self::DECIDABLE, true)) {
+            return response()->json(['message' => 'This task cannot be sent back now.'], 409);
+        }
+
         $validated = $request->validate([
-            'comment' => ['required', 'string'],
+            'comment' => ['required', 'string', 'max:2000'],
         ]);
 
         TaskApproval::create([

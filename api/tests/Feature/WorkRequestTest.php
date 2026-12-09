@@ -215,9 +215,11 @@ class WorkRequestTest extends TestCase
 
         $this->assertCount(4, $this->actingAs($dev)->getJson("/requests/{$req->id}")->json('data.events'));
         $this->assertSame(45, $req->fresh()->spent_minutes);
-        // 月の枠の使用量は顧客にも合計だけ見せる
+        // 月の枠の使用量は顧客にも合計だけ見せる。依頼ごとの作業時間は見せない（2026-12-08）。
         $this->actingAs($client)->getJson("/request-queues/{$company->id}")
             ->assertOk()->assertJsonPath('data.minutes_this_month', 45);
+        $this->actingAs($client)->getJson("/requests/{$req->id}")->assertJsonMissingPath('data.spent_minutes');
+        $this->actingAs($dev)->getJson("/requests/{$req->id}")->assertJsonPath('data.spent_minutes', 45);
     }
 
     public function test_a_client_may_edit_or_cancel_only_before_work_starts(): void

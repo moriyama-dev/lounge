@@ -11,9 +11,13 @@ use Illuminate\Http\Request;
 
 class InvoiceController extends Controller
 {
-    public function index(Project $project)
+    // client には下書き（送る前の金額・社内メモ）を見せない。「料金」ページの BillingController::visible と同じ線引き。
+    public function index(Request $request, Project $project)
     {
-        $invoices = $project->invoices()->with('items')->get();
+        $invoices = $project->invoices()
+            ->when($request->user()->role !== 'developer', fn ($q) => $q->where('status', '!=', 'draft'))
+            ->with('items')
+            ->get();
 
         return InvoiceResource::collection($invoices);
     }
@@ -63,8 +67,10 @@ class InvoiceController extends Controller
         return new InvoiceResource($invoice->load('items'));
     }
 
-    public function show(Project $project, Invoice $invoice)
+    public function show(Request $request, Project $project, Invoice $invoice)
     {
+        abort_if($invoice->status === 'draft' && $request->user()->role !== 'developer', 404);
+
         return new InvoiceResource($invoice->load('items'));
     }
 

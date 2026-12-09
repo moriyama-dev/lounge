@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureProjectAccess;
+use App\Http\Middleware\EnsureRecentAuth;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\ViewAsClient;
 use Illuminate\Auth\AuthenticationException;
@@ -23,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureRole::class,
             'project.access' => EnsureProjectAccess::class,
             'view-as' => ViewAsClient::class,
+            'recent-auth' => EnsureRecentAuth::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

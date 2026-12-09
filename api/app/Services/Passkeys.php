@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Invitation;
+use App\Models\Notification;
 use App\Models\Passkey;
 use App\Models\PasskeyLink;
 use App\Models\User;
@@ -273,6 +274,26 @@ class Passkeys
         ])->save();
 
         return $passkey->user;
+    }
+
+    /**
+     * パスキーが足されたことを、本人（own_passkey_added）と developer 全員（passkey_added）に知らせる。
+     * 本人の知らない追加（ログイン状態を盗まれた等）に、本人のほかの端末と developer が気づけるように。
+     */
+    public function notifyAdded(User $user, Passkey $passkey): void
+    {
+        $data = [
+            'actor_name' => $user->name,
+            'email' => $user->email,
+            'client_id' => $user->role === 'client' ? $user->id : null,
+            'device' => $passkey->name,
+        ];
+
+        Notification::create(['user_id' => $user->id, 'type' => 'own_passkey_added', 'data' => $data]);
+
+        foreach (User::where('role', 'developer')->whereKeyNot($user->id)->pluck('id') as $developerId) {
+            Notification::create(['user_id' => $developerId, 'type' => 'passkey_added', 'data' => $data]);
+        }
     }
 
     /** User-Agent から「iPhone（Safari）」のような既定の名前を作る。本人があとで変えられる。 */

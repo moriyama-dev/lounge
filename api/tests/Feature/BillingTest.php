@@ -61,6 +61,25 @@ class BillingTest extends TestCase
         $this->actingAs($client)->getJson("/billing/invoices/{$sent->id}")->assertOk();
     }
 
+    // 案件の画面の API（/projects/{p}/invoices）でも、client に下書きを見せない。
+    // 送る前の金額や社内メモ（notes）が見えていた（2026-12-08 修正）。
+    public function test_a_client_cannot_see_drafts_through_the_project_routes(): void
+    {
+        $project = Project::factory()->create();
+        $client = $this->insider($project);
+        $this->invoice($project, 'sent', 'INV-A');
+        $draft = $this->invoice($project, 'draft', 'INV-B');
+
+        $res = $this->actingAs($client)->getJson("/projects/{$project->id}/invoices")->assertOk();
+        $this->assertSame(['INV-A'], array_column($res->json('data'), 'invoice_number'));
+        $this->actingAs($client)->getJson("/projects/{$project->id}/invoices/{$draft->id}")->assertNotFound();
+
+        $dev = User::factory()->developer()->create();
+        $res = $this->actingAs($dev)->getJson("/projects/{$project->id}/invoices")->assertOk();
+        $this->assertCount(2, $res->json('data'));
+        $this->actingAs($dev)->getJson("/projects/{$project->id}/invoices/{$draft->id}")->assertOk();
+    }
+
     public function test_a_developer_sees_every_invoice_including_drafts(): void
     {
         $dev = User::factory()->developer()->create();
