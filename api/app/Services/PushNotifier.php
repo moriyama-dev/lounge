@@ -66,6 +66,8 @@ class PushNotifier
         'own_email_changed' => null,
         'email_changed' => null,
         'own_password_changed' => null,
+        // client が「ログインできない」と知らせてきた。パスキー追加リンクを送ってもらうための知らせ。
+        'login_help' => null,
         // 設定画面の「テスト通知」。分類の設定に関係なく送る。
         'test' => null,
     ];
@@ -188,7 +190,7 @@ class PushNotifier
             str_starts_with($type, 'subscription_') => '/billing?tab=Subscriptions',
             $type === 'invitation_accepted', $type === 'passkey_link_used', $type === 'passkey_added' => '/clients',
             $type === 'own_passkey_added', $type === 'own_email_changed', $type === 'own_password_changed' => '/settings/passkeys',
-            $type === 'email_changed' => '/clients',
+            $type === 'email_changed', $type === 'login_help' => '/clients',
             $type === 'test' => '/settings/notifications',
             $project !== null => "/projects/{$project}",
             default => '/',

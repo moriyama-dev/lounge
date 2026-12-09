@@ -112,13 +112,13 @@ class AuthTest extends TestCase
 
     public function test_the_login_screen_can_ask_whether_clients_may_use_a_password(): void
     {
-        $this->getJson('/auth/methods')->assertOk()->assertExactJson(['client_password' => false]);
+        $this->getJson('/auth/methods')->assertOk()->assertJsonPath('client_password', false);
 
         config(['auth.client_password_login' => true]);
-        $this->getJson('/auth/methods')->assertOk()->assertExactJson(['client_password' => true]);
+        $this->getJson('/auth/methods')->assertOk()->assertJsonPath('client_password', true);
 
         config(['auth.client_password_login' => false, 'demo.enabled' => true]);
-        $this->getJson('/auth/methods')->assertOk()->assertExactJson(['client_password' => true]);
+        $this->getJson('/auth/methods')->assertOk()->assertJsonPath('client_password', true);
     }
 
     public function test_me_requires_authentication(): void

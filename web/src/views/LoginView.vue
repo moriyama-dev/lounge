@@ -47,28 +47,59 @@
           </button>
           <p class="text-xs text-gray-500 mt-2 leading-relaxed">{{ t("login.passkeyHint") }}</p>
           <p v-if="passkeyError" class="text-red-500 text-sm mt-2">{{ passkeyError }}</p>
-          <template v-if="showPassword">
-            <div class="flex items-center gap-3 my-6 text-xs text-gray-400">
-              <span class="flex-1 border-t border-mist"></span>{{ t("login.or") }}<span class="flex-1 border-t border-mist"></span>
-            </div>
-            <p class="text-sm font-medium text-gray-700 mb-3">{{ t("login.passwordHeading") }}</p>
-          </template>
-          <!-- client はパスキーだけ。パスワードは developer 用なので畳んでおく（メールアドレスを入力させない） -->
-          <div v-else class="mt-6 text-center">
-            <button type="button" @click="passwordOpen = true"
-              class="text-xs text-gray-400 hover:text-navy underline cursor-pointer">{{ t("login.passwordAdminToggle") }}</button>
-          </div>
         </template>
 
-        <form v-if="showPassword || !canUsePasskey" @submit.prevent="handleLogin" class="space-y-5">
+        <!-- ログインできないとき（顧客向け）。登録済みのアドレスなら developer に知らせる。
+             応答は登録の有無に関係なく同じ（CLAUDE.md §22） -->
+        <div :class="canUsePasskey ? 'mt-5' : 'mb-6'">
+          <button type="button" @click="helpOpen = !helpOpen" :aria-expanded="helpOpen" aria-controls="login-help"
+            class="text-sm text-navy hover:text-gold underline underline-offset-4 cursor-pointer">
+            {{ t("login.help.toggle") }} <span aria-hidden="true">{{ helpOpen ? "▴" : "▾" }}</span>
+          </button>
+          <div v-if="helpOpen" id="login-help" class="mt-3 bg-sand border border-mist rounded-xl p-4 space-y-3 text-sm text-gray-700 leading-relaxed">
+            <p><span class="font-semibold text-ink">{{ t("login.help.pcTitle") }}</span><br />{{ t("login.help.pcBody") }}</p>
+            <p><span class="font-semibold text-ink">{{ t("login.help.deviceTitle") }}</span><br />{{ t("login.help.deviceBody") }}</p>
+            <p v-if="helpSent" class="text-green-800 bg-green-50 border border-green-200 rounded-xl px-3 py-2.5">{{ t("login.help.sent") }}</p>
+            <form v-else @submit.prevent="sendHelp" class="space-y-3">
+              <div>
+                <label for="help-email" class="block text-xs font-medium text-gray-700 mb-1">{{ t("login.help.email") }}</label>
+                <input id="help-email" v-model="helpEmail" type="email" required autocomplete="email"
+                  class="w-full bg-white border border-mist rounded-xl px-4 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-gold/60 focus:border-gold transition" />
+              </div>
+              <TurnstileWidget v-if="turnstileSiteKey" ref="helpTurnstile" :site-key="turnstileSiteKey" @token="(v) => (helpToken = v)" />
+              <p v-if="helpError" class="text-red-500 text-sm">{{ helpError }}</p>
+              <button type="submit" :disabled="helpBusy || (turnstileSiteKey && !helpToken)"
+                class="btn-takumi w-full py-2.5 font-medium disabled:opacity-50 cursor-pointer">
+                {{ helpBusy ? t("login.help.sending") : t("login.help.send") }}
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- パスワード。デモ（採用担当向け）とパスキーが使えないブラウザでは開いておく。
+             それ以外は一番下に目立たないリンクで畳む（client は移行期間だけ・developer 用） -->
+        <template v-if="showPassword">
+          <div v-if="canUsePasskey" class="flex items-center gap-3 my-6 text-xs text-gray-400">
+            <span class="flex-1 border-t border-mist"></span>{{ t("login.or") }}<span class="flex-1 border-t border-mist"></span>
+          </div>
+          <p class="text-sm font-medium text-gray-700 mb-3">{{ t("login.passwordHeading") }}</p>
+        </template>
+        <div v-else class="mt-8 pt-4 border-t border-mist/70 text-center">
+          <button type="button" @click="passwordOpen = true"
+            class="text-xs text-gray-400 hover:text-navy underline cursor-pointer">
+            {{ clientPassword ? t("login.passwordToggle") : t("login.passwordAdminToggle") }}
+          </button>
+        </div>
+
+        <form v-if="showPassword" @submit.prevent="handleLogin" class="space-y-5">
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1.5">{{ t("login.email") }}</label>
-            <input v-model="email" type="email" required
+            <label for="login-email" class="block text-sm font-medium text-gray-700 mb-1.5">{{ t("login.email") }}</label>
+            <input id="login-email" v-model="email" type="email" required autocomplete="username"
               class="w-full bg-sand border border-mist rounded-xl px-4 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-gold/60 focus:border-gold transition" />
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1.5">{{ t("login.password") }}</label>
-            <input v-model="password" type="password" required
+            <label for="login-password" class="block text-sm font-medium text-gray-700 mb-1.5">{{ t("login.password") }}</label>
+            <input id="login-password" v-model="password" type="password" required autocomplete="current-password"
               class="w-full bg-sand border border-mist rounded-xl px-4 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-gold/60 focus:border-gold transition" />
           </div>
           <p v-if="error" class="text-red-500 text-sm">{{ error }}</p>
@@ -109,17 +140,18 @@
 import InstallAppCard from "../components/InstallAppCard.vue"
 import { ref, computed, onMounted } from "vue"
 import api from "../api"
-import { useRouter } from "vue-router"
+import { useRouter, useRoute } from "vue-router"
 import { useI18n } from "vue-i18n"
 import { useAuthStore } from "../stores/auth"
 import LangSwitch from "../components/LangSwitch.vue"
+import TurnstileWidget from "../components/TurnstileWidget.vue"
 import { DEMO_ACCOUNTS, IS_DEMO } from "../demo"
 import {
   passkeySupported, inAppBrowser, wasCancelled, alreadyOnDevice,
   registerPasskey, shouldOfferThisComputer, declinePcOffer,
 } from "../services/passkey"
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const auth = useAuthStore()
 const router = useRouter()
 const email = ref("")
@@ -134,18 +166,47 @@ const passkeyBusy = ref(false)
 const passkeyError = ref("")
 const copied = ref(false)
 
-// client がパスワードで入れるか（移行期間の本番とデモだけ true）。入れないなら、パスワードの欄は
-// developer 用として畳む。分かるまでは畳んでおく（切り替え後に一瞬出て消えるのを避ける）。
+// パスワードの欄は、デモ（採用担当向け）とパスキーが使えないブラウザでだけ開いておく。
+// それ以外は一番下のリンクで開く。client がパスワードで入れる移行期間（本番の CLIENT_PASSWORD_LOGIN=true）は
+// リンクの文言を client 向けに、止めた後は「管理者用」にする。
 const clientPassword = ref(false)
 const passwordOpen = ref(false)
-const showPassword = computed(() => isDemo || clientPassword.value || passwordOpen.value)
+const showPassword = computed(() => isDemo || !canUsePasskey || passwordOpen.value)
+const turnstileSiteKey = ref(null)
 onMounted(async () => {
-  if (isDemo) return
   try {
     const { data } = await api.get("/auth/methods")
     clientPassword.value = !!data.client_password
+    turnstileSiteKey.value = data.turnstile_site_key || null
   } catch {}
 })
+
+// 「ログインできないとき」。?help=1 で開いた状態から始める（パスワードを忘れた画面からの案内用）。
+const route = useRoute()
+const helpOpen = ref(route.query.help === "1")
+const helpEmail = ref("")
+const helpToken = ref("")
+const helpBusy = ref(false)
+const helpSent = ref(false)
+const helpError = ref("")
+const helpTurnstile = ref(null)
+
+async function sendHelp() {
+  helpError.value = ""
+  helpBusy.value = true
+  try {
+    await api.post("/auth/login-help", { email: helpEmail.value, turnstile: helpToken.value, locale: locale.value })
+    helpSent.value = true
+  } catch (e) {
+    const r = e.response
+    helpError.value = r?.status === 429
+      ? t("login.help.tooMany")
+      : r?.data?.turnstile_failed ? t("login.help.checkFailed") : t("login.help.failed")
+    helpTurnstile.value?.reset()
+  } finally {
+    helpBusy.value = false
+  }
+}
 
 function home() {
   return auth.isDeveloper ? "/dashboard" : "/client/dashboard"

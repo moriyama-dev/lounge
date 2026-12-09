@@ -93,6 +93,10 @@ return [
         'title' => 'An email address was changed',
         'body' => ':actor_name: :old_email → :email',
     ],
+    'login_help' => [
+        'title' => 'A client can\'t sign in',
+        'body' => ':actor_name (:email). Send them a passkey link.',
+    ],
     'own_password_changed' => [
         'title' => 'Your password was changed',
         'body' => 'If this wasn\'t you, sign in with your passkey and change it right away.',

@@ -47,4 +47,10 @@ return [
         ],
     ],
 
+    // Cloudflare Turnstile（ログイン画面の「ログインできないとき」「パスワードを忘れた」の bot 避け）。
+    'turnstile' => [
+        'site_key' => env('TURNSTILE_SITE_KEY'),
+        'secret_key' => env('TURNSTILE_SECRET_KEY'),
+    ],
+
 ];

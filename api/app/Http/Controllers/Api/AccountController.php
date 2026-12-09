@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AccountRequest;
 use App\Models\EmailChange;
 use App\Models\Notification;
 use App\Models\User;
 use App\Services\AccountMailer;
+use App\Services\Turnstile;
 use App\Services\ViewAs;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
@@ -24,7 +27,7 @@ use Illuminate\Validation\Rules\Password as PasswordRule;
  */
 class AccountController extends Controller
 {
-    public function __construct(private AccountMailer $mailer) {}
+    public function __construct(private AccountMailer $mailer, private Turnstile $turnstile) {}
 
     // ------------------------------------------------------------ メールアドレスの変更（本人）
 
@@ -170,28 +173,73 @@ class AccountController extends Controller
 
     /**
      * 「パスワードを忘れた」。登録しているメールアドレスに再設定のリンクを送る（developer だけ）。
-     * アドレスが登録されているかどうかは答えない（いつも同じ応答）。
+     * アドレスが登録されているかどうかは答えない（いつも同じ応答・同じ速さ。送信は毎分の処理で）。
      */
     public function forgotPassword(Request $request)
+    {
+        $data = $this->publicFormInput($request);
+        if ($data instanceof JsonResponse) {
+            return $data;
+        }
+
+        if ($user = $this->resettableUser($data['email'])) {
+            AccountRequest::create([
+                'user_id' => $user->id,
+                'kind' => AccountRequest::PASSWORD_RESET,
+                'locale' => $data['locale'] ?? 'ja',
+            ]);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * ログイン画面の「ログインできないとき」。登録している client のアドレスなら、developer に知らせ
+     * （ベル＋Web Push）、本人に「知らせました」のメールを送る。developer がパスキー追加リンクを送る。
+     *
+     * 登録されていないアドレスでも、応答は同じ（中身も速さも）。その場合は何もしない。
+     * 同じ人からは 1 時間に 1 回だけ受け付ける（応答は同じ）。
+     */
+    public function loginHelp(Request $request)
+    {
+        $data = $this->publicFormInput($request);
+        if ($data instanceof JsonResponse) {
+            return $data;
+        }
+
+        $email = mb_strtolower(trim($data['email']));
+        $user = config('demo.enabled') || in_array($email, config('demo.accounts', []), true)
+            ? null
+            : User::whereRaw('LOWER(email) = ?', [$email])->where('role', 'client')->first();
+
+        if ($user && ! AccountRequest::where('user_id', $user->id)
+            ->where('kind', AccountRequest::LOGIN_HELP)
+            ->where('created_at', '>', now()->subMinutes(AccountRequest::LOGIN_HELP_COOLDOWN_MINUTES))
+            ->exists()) {
+            AccountRequest::create([
+                'user_id' => $user->id,
+                'kind' => AccountRequest::LOGIN_HELP,
+                'locale' => $data['locale'] ?? 'ja',
+            ]);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** ログイン画面の公開フォームの入力。Turnstile（bot 避け）に通らなければ 422 を返す。 */
+    private function publicFormInput(Request $request): array|JsonResponse
     {
         $data = $request->validate([
             'email' => ['required', 'string', 'email', 'max:255'],
             'locale' => ['sometimes', 'string', 'in:ja,en'],
+            'turnstile' => ['nullable', 'string', 'max:2048'],
         ]);
 
-        $user = $this->resettableUser($data['email']);
-
-        if ($user) {
-            $token = Password::broker()->getRepository()->create($user);
-            $url = rtrim((string) config('app.url'), '/').'/reset-password/'.$token.'?email='.rawurlencode($user->email);
-            $this->mailer->send($user->email, 'password_reset', [
-                'name' => $user->name,
-                'url' => $url,
-                'minutes' => (int) config('auth.passwords.users.expire'),
-            ], $data['locale'] ?? 'ja');
+        if (! $this->turnstile->verify($data['turnstile'] ?? null, $request->ip())) {
+            return response()->json(['message' => 'Please complete the check and try again.', 'turnstile_failed' => true], 422);
         }
 
-        return response()->json(['ok' => true]);
+        return $data;
     }
 
     /** 再設定のリンクから新しいパスワードを決める。成功したら、すべての端末のログイン状態を終える。 */

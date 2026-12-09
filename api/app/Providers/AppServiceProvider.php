@@ -88,6 +88,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(3)->by('forgot:email:'.mb_strtolower((string) $request->input('email'))),
         ]);
 
+        // ログイン画面の「ログインできないとき」。アドレスごとの上限は、登録の有無に関係なく同じように掛かる。
+        RateLimiter::for('login-help', fn (Request $request) => [
+            Limit::perMinutes(15, 10)->by('login-help:ip:'.$request->ip()),
+            Limit::perHour(5)->by('login-help:email:'.mb_strtolower((string) $request->input('email'))),
+        ]);
+
         // パスワードの再設定（リンクから新しいパスワードを送る）。トークンの総当たりを抑える。
         RateLimiter::for('reset-password', fn (Request $request) => Limit::perMinutes(15, 10)
             ->by('reset:ip:'.$request->ip()));

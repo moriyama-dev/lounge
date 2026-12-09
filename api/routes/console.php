@@ -4,6 +4,7 @@ use App\Models\CallSignal;
 use App\Models\PasskeyLink;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\AccountRequests;
 use App\Services\LoginLockout;
 use App\Services\PasskeyRecovery;
 use App\Services\StripeBilling;
@@ -116,3 +117,14 @@ Artisan::command('passkey:link {email} {--hours=1} {--revoke}', function (string
     $this->line('link:    '.PasskeyLink::url($token));
     $this->warn('Open it on your phone. It works once, and is not shown again.');
 })->purpose('Issue a one-time link that adds a passkey to an existing account (account recovery)');
+
+// ログイン画面からの受付（「ログインできない」の連絡・パスワードの再設定）を送る。
+// 画面の応答を速さで見分けられないように、メールと通知はここでまとめて送る（CLAUDE.md §22）。
+Artisan::command('account-requests:process', function (AccountRequests $requests) {
+    $n = $requests->process();
+    if ($n > 0) {
+        $this->line("processed {$n}");
+    }
+})->purpose('Send the mail and notifications for sign-in help and password reset requests');
+
+Schedule::command('account-requests:process')->everyMinute()->name('account-requests')->withoutOverlapping(5);

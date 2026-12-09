@@ -260,6 +260,9 @@ class AccountTest extends TestCase
         $other = $this->developer->createToken('phone')->plainTextToken;
 
         $this->postJson('/auth/forgot-password', ['email' => 'DEV@studio.test'])->assertOk();
+        // メールは画面の応答では送らず、毎分の処理で送る。
+        Mail::assertNothingSent();
+        $this->artisan('account-requests:process')->assertSuccessful();
         $token = $this->tokenFromMail('dev@studio.test', 'reset-password');
 
         $this->postJson('/auth/reset-password', [
@@ -284,12 +287,14 @@ class AccountTest extends TestCase
         $a = $this->postJson('/auth/forgot-password', ['email' => 'old@acme.test'])->assertOk()->json();
         $b = $this->postJson('/auth/forgot-password', ['email' => 'nobody@nowhere.test'])->assertOk()->json();
         $this->assertSame($a, $b);
+        $this->artisan('account-requests:process')->assertSuccessful();
         Mail::assertNothingSent();
     }
 
     public function test_the_reset_link_expires(): void
     {
         $this->postJson('/auth/forgot-password', ['email' => 'dev@studio.test'])->assertOk();
+        $this->artisan('account-requests:process')->assertSuccessful();
         $token = $this->tokenFromMail('dev@studio.test', 'reset-password');
 
         $this->travel(31)->minutes();

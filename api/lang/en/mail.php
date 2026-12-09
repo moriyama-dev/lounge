@@ -18,4 +18,8 @@ return [
         'subject' => '[:app] Your password was changed',
         'body' => "Hello :name,\n\nYour :app password was changed (:time).\n\nIf this wasn't you, sign in with your passkey and change it, or contact :app right away.\n\n:app",
     ],
+    'login_help' => [
+        'subject' => '[:app] We received your sign-in request',
+        'body' => "Hi :name,\n\nWe received your message from \"Can't sign in?\" on the :app sign-in page (:time).\n\nWe will send you a link to set up your new device by email, WhatsApp or LINE. Please wait a moment for it to arrive.\n\n- Open the link and tap \"Create a passkey\" to sign in with Face ID or your fingerprint.\n- If this wasn't you, you can ignore this email. Nothing has changed on your account.\n\n:app",
+    ],
 ];

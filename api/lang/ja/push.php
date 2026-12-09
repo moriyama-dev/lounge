@@ -93,6 +93,10 @@ return [
         'title' => 'メールアドレスが変更されました',
         'body' => ':actor_name: :old_email → :email',
     ],
+    'login_help' => [
+        'title' => 'ログインできないと連絡がありました',
+        'body' => ':actor_name（:email）。パスキー追加リンクを送ってください。',
+    ],
     'own_password_changed' => [
         'title' => 'パスワードを変更しました',
         'body' => '心当たりが無い場合は、すぐにパスキーでログインしてパスワードを変更してください。',

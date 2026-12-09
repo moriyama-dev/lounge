@@ -132,6 +132,7 @@ export default {
     passkeyAdded: "{name} added a passkey ({device}).",
     ownEmailChanged: "Your sign-in email address was changed to {email}. If this wasn't you, contact us right away.",
     emailChanged: "{name} changed their email address ({old} → {email}).",
+    loginHelp: "{name} ({email}) says they can't sign in. Send them a passkey link.",
     ownPasswordChanged: "Your password was changed. If this wasn't you, sign in with your passkey and change it right away.",
   },
   pushSettings: {
@@ -578,7 +579,7 @@ export default {
     email: {
       title: "Sign-in email address",
       leadDeveloper: "Where notices from Takumi Web Services and password reset links are sent.",
-      leadClient: "The email address Takumi Web Services uses to contact you. You sign in with your passkey, so changing it doesn't change how you sign in.",
+      leadClient: "The email address Takumi Web Services uses to contact you, and the one you enter on the sign-in page if you can't sign in (new or lost phone, etc.). You sign in with your passkey, so changing it doesn't change how you sign in.",
       current: "Current address:",
       change: "Change",
       newLabel: "New email address",
@@ -648,8 +649,9 @@ export default {
     lead: "Enter your sign-in email address. If it belongs to an admin account, we'll send a link to reset the password.",
     send: "Send reset link",
     sending: "Sending...",
-    sent: "If that address belongs to an admin account, we've sent a reset link. Please check your email (the link is valid for 30 minutes). If it doesn't arrive, check your spam folder too.",
-    clientNote: "Clients sign in with a passkey (Face ID or fingerprint), not a password. If you can't sign in, please contact Takumi Web Services.",
+    sent: "If that address belongs to an admin account, we'll send a reset link within a few minutes. Please check your email (the link is valid for 30 minutes). If it doesn't arrive, check your spam folder too.",
+    clientNote: "Clients sign in with a passkey (Face ID or fingerprint), not a password. If you can't sign in, see",
+    clientLink: "Can't sign in?",
     back: "Back to sign in",
     tooMany: "Too many requests in a row. Please try again later.",
     failed: "Something went wrong. Please try again.",
@@ -725,6 +727,22 @@ export default {
     or: "or",
     passwordHeading: "Sign in with a password",
     passwordAdminToggle: "Sign in with a password (admin)",
+    passwordToggle: "Sign in with email and password",
+    // Can't sign in? (for clients). If the address is registered, Takumi Web Services is notified
+    help: {
+      toggle: "Can't sign in?",
+      pcTitle: "Signing in on a computer",
+      pcBody: "Tap \"Sign in with a passkey\" and a QR code appears. Scan it with your phone's camera and confirm with Face ID or your fingerprint on the phone (turn on Bluetooth on both the computer and the phone).",
+      deviceTitle: "New phone, lost phone, or can't find your passkey",
+      deviceBody: "Enter the email address you registered with to let Takumi Web Services know. We'll send you a link to set up your new device.",
+      email: "Your registered email address",
+      send: "Let Takumi Web Services know",
+      sending: "Sending...",
+      sent: "Received. If that address is registered, you'll get a confirmation email within a few minutes. We'll send you a link to set up your new device shortly.",
+      checkFailed: "The check isn't complete yet. If a check is shown, complete it and try again.",
+      tooMany: "Too many attempts in a row, so this is paused for now. Please try again later.",
+      failed: "Couldn't send. Please try again in a moment.",
+    },
     passkeyRequired: "Client sign-in now uses passkeys (Face ID / fingerprint). Please tap \"Sign in with a passkey\" above. If this device has no passkey, contact Takumi Web Services and we will send you a link to add one.",
     // Asked right after signing in on a computer with the phone's QR code
     offerPc: {

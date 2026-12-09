@@ -53,6 +53,7 @@ Route::get('/auth/methods', [AuthController::class, 'methods']);
 
 // パスワードを忘れた（developer だけ。登録しているメールアドレスに再設定のリンクを送る）。§21
 Route::post('/auth/forgot-password', [AccountController::class, 'forgotPassword'])->middleware('throttle:forgot-password');
+Route::post('/auth/login-help', [AccountController::class, 'loginHelp'])->middleware('throttle:login-help');
 Route::post('/auth/reset-password', [AccountController::class, 'resetPassword'])->middleware('throttle:reset-password');
 
 // メールアドレスの変更の確認（新しいアドレスに届いたリンクを開いた人。未ログインでよい）。§21

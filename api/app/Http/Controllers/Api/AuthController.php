@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\LoginLockout;
+use App\Services\Turnstile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -62,7 +63,11 @@ class AuthController extends Controller
     /** ログイン画面の出し分け用（未ログインで呼ぶ）。client がパスワードで入れるかどうかだけを返す。 */
     public function methods()
     {
-        return response()->json(['client_password' => self::clientPasswordLoginAllowed()]);
+        return response()->json([
+            'client_password' => self::clientPasswordLoginAllowed(),
+            // Cloudflare Turnstile の公開の鍵（「ログインできないとき」などのフォーム用）。無い環境は null。
+            'turnstile_site_key' => app(Turnstile::class)->siteKey(),
+        ]);
     }
 
     private function attempt(array $credentials): ?User
