@@ -77,9 +77,11 @@
     <div class="bg-white rounded-xl shadow p-6">
       <h2 class="text-lg font-semibold text-gray-700 mb-4">{{ t("dashboard.recentActivity") }}</h2>
       <div v-if="notifications.length === 0" class="text-gray-400 text-sm">{{ t("dashboard.noActivity") }}</div>
-      <div v-for="n in notifications" :key="n.id" class="py-3 border-b last:border-0">
-        <div class="text-sm text-gray-800">{{ n.body }}</div>
-        <div class="text-xs text-gray-400 mt-1">{{ n.created_at }}</div>
+      <div v-for="n in notifications" :key="n.id" @click="openNotification(n)"
+        class="py-3 border-b last:border-0 -mx-2 px-2 rounded"
+        :class="[notifPath(n, { isClient: auth.isClient }) ? 'cursor-pointer hover:bg-gray-50' : '', n.read_at ? '' : 'bg-indigo-50']">
+        <div class="text-sm text-gray-800">{{ notifMessage(n, t, { isDeveloper: auth.isDeveloper }) }}</div>
+        <div class="text-xs text-gray-400 mt-1">{{ formatDateTime(n.created_at) }}</div>
       </div>
     </div>
 
@@ -96,6 +98,8 @@ import { useI18n } from "vue-i18n"
 import api from "../api"
 import StatusBadge from "../components/StatusBadge.vue"
 import { hours } from "../services/requests"
+import { useAuthStore } from "../stores/auth"
+import { notifMessage, notifPath, formatDateTime } from "../services/notifications"
 
 const { t } = useI18n()
 const pendingTasks = ref([])
@@ -104,6 +108,23 @@ const unpaidInvoices = ref(0)
 const notifications = ref([])
 const queues = ref([])
 const router = useRouter()
+const auth = useAuthStore()
+
+// 最近のアクティビティ＝ベルのお知らせの新しい 5 件。押したらその画面を開いて既読にする。
+// 既読はスマホの通知から開いたときと同じく ?notif=ID で AppNav に任せる（ベルの未読の数も一緒に更新される）。
+async function openNotification(n) {
+  const path = notifPath(n, { isClient: auth.isClient })
+  if (path) {
+    router.push(path + (path.includes("?") ? "&" : "?") + "notif=" + n.id)
+    return
+  }
+  if (!n.read_at) {
+    try {
+      await api.patch(`/notifications/${n.id}/read`)
+      n.read_at = new Date().toISOString()
+    } catch {}
+  }
+}
 
 // 空き枠がある会社で、順番待ちの先頭に着手してその依頼を開く。
 async function startNext(q) {

@@ -42,7 +42,7 @@
               class="px-4 py-3 border-b last:border-0 cursor-pointer hover:bg-gray-50 transition"
               :class="{ 'bg-indigo-50': !n.read_at }">
               <div class="text-sm text-gray-800">{{ notifMessage(n) }}</div>
-              <div class="text-xs text-gray-400 mt-1">{{ formatDate(n.created_at) }}</div>
+              <div class="text-xs text-gray-400 mt-1">{{ formatDateTime(n.created_at) }}</div>
             </div>
           </div>
           <router-link to="/settings/notifications" @click="showNotifications = false"
@@ -85,9 +85,8 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../stores/auth'
-import { activeDateLocale } from '../i18n'
 import LangSwitch from './LangSwitch.vue'
-import { formatMoney } from '../services/money'
+import { notifMessage as notifMessageOf, notifPath as notifPathOf, formatDateTime } from '../services/notifications'
 import api from '../api'
 
 const { t } = useI18n()
@@ -168,40 +167,7 @@ async function markRead(n) {
 }
 
 function notifPath(n) {
-  const d = n.data || {}
-  if (n.type === 'message_received') {
-    return auth.isClient
-      ? '/client/projects/' + d.project_id + '/messages'
-      : '/messages?project=' + d.project_id
-  }
-  if (n.type === 'task_pending_review') {
-    return auth.isClient
-      ? '/client/tasks/' + d.task_id
-      : '/projects/' + d.project_id
-  }
-  if (n.type === 'task_approved' || n.type === 'task_rejected') {
-    return '/projects/' + d.project_id
-  }
-  if (n.type === 'invoice_sent') {
-    // 請求書は「料金」ページ配下の1枚に集約した（開発者・顧客で同じ画面）。
-    return '/billing/invoices/' + d.invoice_id
-  }
-  if (n.type === 'invoice_paid') return '/billing/invoices/' + d.invoice_id + '/receipt'
-  if (n.type === 'call_scheduled') {
-    // 予約通話は案件ページの「通話」タブから入る。
-    return '/projects/' + d.project_id
-  }
-  if (n.type.startsWith('subscription_')) {
-    return '/billing?tab=Subscriptions'
-  }
-  if (n.type === 'invitation_accepted' || n.type === 'passkey_link_used' || n.type === 'passkey_added') return '/clients'
-  if (n.type === 'own_passkey_added' || n.type === 'own_email_changed' || n.type === 'own_password_changed') return '/settings/passkeys'
-  if (n.type === 'email_changed' || n.type === 'login_help') return '/clients'
-  // 依頼キュー。PushNotifier::url と揃える。
-  if (n.type.startsWith('request_')) return '/requests/' + d.request_id
-  if (n.type.startsWith('queue_')) return '/requests?company=' + d.company_id
-  if (n.type.startsWith('testimonial_') || n.type === 'referral_received') return '/feedback'
-  return null
+  return notifPathOf(n, { isClient: auth.isClient })
 }
 
 async function markAllRead() {
@@ -213,74 +179,9 @@ async function markAllRead() {
 }
 
 function notifMessage(n) {
-  const d = n.data || {}
-  if (n.type === 'message_received') {
-    return t('notif.messageReceived', { name: d.sender_name, project: d.project_title, excerpt: d.excerpt })
-  }
-  if (n.type === 'task_pending_review') return t('notif.taskPendingReview', { title: d.task_title })
-  if (n.type === 'task_approved') return t('notif.taskApproved', { title: d.task_title })
-  if (n.type === 'task_rejected') {
-    return d.comment
-      ? t('notif.taskRejectedComment', { title: d.task_title, comment: d.comment })
-      : t('notif.taskRejected', { title: d.task_title })
-  }
-  if (n.type === 'invoice_sent') return t('notif.invoiceSent', { number: d.invoice_number })
-  if (n.type === 'invoice_paid') return t('notif.invoicePaid', { number: d.invoice_number })
-  if (n.type === 'invitation_accepted') return t('notif.invitationAccepted', { company: d.company_name, name: d.actor_name })
-  if (n.type === 'passkey_link_used') return t('notif.passkeyLinkUsed', { name: d.actor_name })
-  if (n.type === 'own_passkey_added') return t('notif.ownPasskeyAdded', { device: d.device })
-  if (n.type === 'passkey_added') return t('notif.passkeyAdded', { name: d.actor_name, device: d.device })
-  if (n.type === 'own_email_changed') return t('notif.ownEmailChanged', { email: d.email })
-  if (n.type === 'email_changed') return t('notif.emailChanged', { name: d.actor_name, old: d.old_email, email: d.email })
-  if (n.type === 'login_help') return t('notif.loginHelp', { name: d.company ? `${d.actor_name}・${d.company}` : d.actor_name, email: d.email })
-  if (n.type === 'own_password_changed') return t('notif.ownPasswordChanged')
-  if (n.type === 'call_scheduled') {
-    return t('notif.callScheduled', { host: d.host_name, at: formatDate(d.scheduled_at) })
-  }
-  if (n.type === 'subscription_created') return t('notif.subscriptionCreated', { name: d.subscription_name })
-  if (n.type === 'subscription_started') return t('notif.subscriptionStarted', { name: d.subscription_name })
-  if (n.type === 'subscription_canceled') return t('notif.subscriptionCanceled', { name: d.subscription_name })
-  if (n.type === 'subscription_payment_failed') {
-    return t('notif.subscriptionPaymentFailed', {
-      name: d.subscription_name,
-      amount: formatMoney(d.amount, { currency: d.currency || 'CAD' }),
-    })
-  }
-  if (n.type === 'subscription_amount_changed') {
-    const amount = formatMoney(d.amount, { currency: d.currency || 'CAD' })
-    return d.effective_at
-      ? t('notif.subscriptionAmountChanged', {
-        name: d.subscription_name,
-        amount,
-        date: new Date(d.effective_at).toLocaleDateString(activeDateLocale(), { year: 'numeric', month: 'short', day: 'numeric' }),
-      })
-      : t('notif.subscriptionAmountChangedNext', { name: d.subscription_name, amount })
-  }
-  if (n.type === 'subscription_bank_failed') {
-    return t(auth.isDeveloper ? 'notif.subscriptionBankFailedDeveloper' : 'notif.subscriptionBankFailed', { name: d.subscription_name })
-  }
-  const req = { title: d.request_title, company: d.company_name, name: d.actor_name, excerpt: d.excerpt, rating: d.rating }
-  if (n.type === 'request_created') return t('notif.requestCreated', req)
-  if (n.type === 'request_started') return t('notif.requestStarted', req)
-  if (n.type === 'request_delivered') return t('notif.requestDelivered', req)
-  if (n.type === 'request_revision') return t('notif.requestRevision', req)
-  if (n.type === 'request_approved') return d.rating ? t('notif.requestApprovedRating', req) : t('notif.requestApproved', req)
-  if (n.type === 'request_comment') return t('notif.requestComment', req)
-  if (n.type === 'request_on_hold') return t('notif.requestOnHold', req)
-  if (n.type === 'request_cancelled') return t('notif.requestCancelled', req)
-  if (n.type === 'queue_paused') return t('notif.queuePaused', req)
-  if (n.type === 'queue_resumed') return t('notif.queueResumed', req)
-  if (n.type === 'testimonial_received') return t('notif.testimonialReceived', req)
-  if (n.type === 'testimonial_updated') return t('notif.testimonialUpdated', req)
-  if (n.type === 'testimonial_deleted') return t('notif.testimonialDeleted', req)
-  if (n.type === 'referral_received') return t('notif.referralReceived', { company: d.company_name, name: d.referred_name })
-  return d.message || d.body || n.type
+  return notifMessageOf(n, t, { isDeveloper: auth.isDeveloper })
 }
 
-function formatDate(iso) {
-  if (!iso) return ''
-  return new Date(iso).toLocaleString(activeDateLocale())
-}
 
 function handleClickOutside(e) {
   if (bellRef.value && !bellRef.value.contains(e.target)) {

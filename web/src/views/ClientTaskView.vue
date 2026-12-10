@@ -20,7 +20,7 @@
             <StatusBadge :status="a.action" />
           </div>
           <div v-if="a.comment" class="text-sm text-gray-600 mt-1">{{ a.comment }}</div>
-          <div class="text-xs text-gray-400 mt-1">{{ a.created_at }}</div>
+          <div class="text-xs text-gray-400 mt-1">{{ formatDateTime(a.created_at) }}</div>
         </div>
       </div>
 
@@ -50,6 +50,7 @@ import { useRoute, useRouter } from "vue-router"
 import { useI18n } from "vue-i18n"
 import api from "../api"
 import StatusBadge from "../components/StatusBadge.vue"
+import { formatDateTime } from "../services/notifications"
 
 const { t } = useI18n()
 const route = useRoute()
