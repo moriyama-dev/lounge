@@ -140,22 +140,26 @@ class DemoSeeder extends Seeder
                 ]);
             }
 
+            // 一括の請求書は CAD・税抜き＋会社の州の GST/HST（オンタリオなら HST 13%）。
+            // 4,500.00 + 149.00 = 4,649.00、HST 604.37、合計 5,253.37。
             $invoice = Invoice::create([
                 'project_id' => $project->id,
                 'company_id' => $company->id,
                 'invoice_number' => 'INV-DEMO-001',
                 'status' => 'sent',
+                'currency' => 'cad',
                 'issued_at' => now()->toDateString(),
                 'due_at' => now()->addDays(14)->toDateString(),
-                'subtotal' => 480000,
-                'tax_rate' => 10,
-                'tax_amount' => 48000,
-                'total' => 528000,
+                'subtotal' => 4649.00,
+                'tax_rate' => 13,
+                'tax_label' => 'HST',
+                'tax_amount' => 604.37,
+                'total' => 5253.37,
                 'notes' => 'Thank you for your business.',
             ]);
             $invoice->items()->createMany([
-                ['description' => 'Website renewal — design & build', 'quantity' => 1, 'unit_price' => 450000, 'amount' => 450000],
-                ['description' => 'Monthly maintenance (June)', 'quantity' => 1, 'unit_price' => 30000, 'amount' => 30000],
+                ['description' => 'Website renewal — design & build', 'quantity' => 1, 'unit_price' => 4500.00, 'amount' => 4500.00],
+                ['description' => 'Monthly maintenance', 'quantity' => 1, 'unit_price' => 149.00, 'amount' => 149.00],
             ]);
 
             // サブスク。デモには Stripe の鍵が無いので、支払い登録ボタンは「デモでは無効」と出る。

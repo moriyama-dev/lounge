@@ -50,6 +50,7 @@ class PushNotifier
         'testimonial_deleted' => 'request',
         'referral_received' => 'request',
         'invoice_sent' => 'invoice',
+        'invoice_paid' => 'invoice',
         'call_scheduled' => 'call',
         'call_incoming' => 'call',
         'subscription_created' => 'subscription',
@@ -185,6 +186,7 @@ class PushNotifier
                 ? '/client/tasks/'.($data['task_id'] ?? '')
                 : "/projects/{$project}",
             $type === 'invoice_sent' => '/billing/invoices/'.($data['invoice_id'] ?? ''),
+            $type === 'invoice_paid' => '/billing/invoices/'.($data['invoice_id'] ?? '').'/receipt',
             str_starts_with($type, 'request_') => '/requests/'.($data['request_id'] ?? ''),
             str_starts_with($type, 'queue_') => '/requests?company='.($data['company_id'] ?? ''),
             str_starts_with($type, 'testimonial_') || $type === 'referral_received' => '/feedback',

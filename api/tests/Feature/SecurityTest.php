@@ -239,9 +239,14 @@ class SecurityTest extends TestCase
     {
         $project = Project::factory()->create();
         $invoice = $this->invoiceFor($project);
+        $dev = User::factory()->developer()->create();
 
-        $this->actingAs(User::factory()->developer()->create(), 'sanctum')
+        // 下書きは入金済みにできない（送付してから）。送付・入金とも developer なら通る。
+        $this->actingAs($dev, 'sanctum')
+            ->patchJson("/projects/{$project->id}/invoices/{$invoice->id}/send")->assertOk();
+        $this->actingAs($dev, 'sanctum')
             ->patchJson("/projects/{$project->id}/invoices/{$invoice->id}/paid")->assertOk();
+        $this->assertSame('paid', $invoice->fresh()->status);
     }
 
     // ------------------------------------------------------ 情報の露出

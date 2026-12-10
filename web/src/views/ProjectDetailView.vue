@@ -217,18 +217,20 @@
           class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-sm hover:bg-indigo-700">{{ t("projectDetail.newInvoice") }}</button>
       </div>
       <div v-if="invoices.length === 0" class="text-gray-400 text-sm py-8 text-center">{{ t("projectDetail.noInvoices") }}</div>
+      <!-- 1通ずつ請求書の画面へ。送付・入金済みの操作もそちらで（中身を見てから押せるように）。 -->
       <div class="space-y-2">
-        <div v-for="inv in invoices" :key="inv.id"
-          class="bg-white rounded-xl shadow px-5 py-4 flex justify-between items-center">
-          <div>
+        <router-link v-for="inv in invoices" :key="inv.id" :to="`/billing/invoices/${inv.id}`"
+          class="bg-white rounded-xl shadow px-5 py-4 flex justify-between items-center gap-3 hover:bg-sand/60">
+          <div class="min-w-0">
             <div class="font-medium">{{ inv.invoice_number || t("projectDetail.invoiceFallback", { id: inv.id }) }}</div>
-            <div class="text-sm text-gray-400">{{ t("common.due") }}: {{ formatDate(inv.due_at) }}</div>
+            <div class="text-sm text-gray-400">{{ t("common.due") }}: {{ formatCalendarDate(inv.due_at) }}</div>
+            <div v-if="auth.isDeveloper && inv.status === 'draft'" class="text-xs text-amber-700 mt-0.5">{{ t("invoice.draftHint") }}</div>
           </div>
-          <div class="flex items-center gap-3">
-            <span class="font-semibold">{{ formatMoney(inv.total) }}</span>
+          <div class="flex items-center gap-3 shrink-0">
+            <span class="font-semibold tabular-nums">{{ formatMoney(inv.total, { currency: inv.currency }) }}</span>
             <StatusBadge :status="inv.status" />
           </div>
-        </div>
+        </router-link>
       </div>
     </div>
   </div>
@@ -246,7 +248,8 @@ import TaskCard from '../components/TaskCard.vue'
 import CallsPanel from '../components/CallsPanel.vue'
 import TaskProgressChart from '../components/TaskProgressChart.vue'
 import RequestBadge from '../components/RequestBadge.vue'
-import { formatMoney } from '../services/money'
+import { formatMoney, formatTotals } from '../services/money'
+import { formatCalendarDate } from '../services/dates'
 import { thumbnailDataUrl } from '../services/board'
 
 const { t } = useI18n()
@@ -260,9 +263,10 @@ const project = ref(null)
 const tasks = ref([])
 const messages = ref([])
 const invoices = ref([])
-const activeTab = ref('Overview')
 // 「請求書・イメージ・タスク・メッセージ」は案件ごとに揃える。通話も同じ部屋の道具。
 const tabs = ['Overview', 'Tasks', 'Requests', 'Boards', 'Messages', 'Calls', 'Invoices']
+// ?tab=Invoices などで開くタブを指定できる（請求書を2通まとめて作ったあとの戻り先が使う）。
+const activeTab = ref(tabs.includes(route.query.tab) ? route.query.tab : 'Overview')
 const requests = ref([])
 const boards = ref([])
 const allBoards = ref([])
@@ -294,7 +298,7 @@ const summaryRows = computed(() => [
   { key: 'summaryBoards', value: String(boards.value.length) },
   { key: 'summaryMessages', value: String(messages.value.length) },
   { key: 'summaryInvoices', value: String(invoices.value.length) },
-  { key: 'summaryBilled', value: formatMoney(invoices.value.reduce((n, i) => n + Number(i.total || 0), 0)) },
+  { key: 'summaryBilled', value: formatTotals(invoices.value) },
 ])
 
 // ヒアリングは記入された項目だけ出す。予算は帯の名前に、期日は日付表記に。

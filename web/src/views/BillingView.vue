@@ -34,7 +34,7 @@
             </div>
             <p class="text-sm text-gray-500 mb-4 min-h-[2.5rem]">{{ t('pricing.plans.' + plan.key + '.summary') }}</p>
             <div class="mb-4">
-              <span class="font-serif text-3xl font-semibold text-ink tabular-nums">{{ formatMoney(plan.monthly) }}</span>
+              <span class="font-serif text-3xl font-semibold text-ink tabular-nums">{{ price(plan.monthly) }}</span>
               <span class="text-sm text-gray-500"> / {{ t('pricing.perMonth') }}</span>
             </div>
             <ul class="space-y-1.5 text-sm text-gray-700">
@@ -57,7 +57,7 @@
             </div>
             <div class="text-right whitespace-nowrap">
               <span class="text-xs text-gray-500">{{ t('pricing.from') }}</span>
-              <span class="font-serif text-xl font-semibold text-ink tabular-nums ml-1">{{ formatMoney(b.from) }}</span>
+              <span class="font-serif text-xl font-semibold text-ink tabular-nums ml-1">{{ price(b.from) }}</span>
             </div>
           </div>
         </div>
@@ -80,7 +80,7 @@
                   <div class="text-xs text-gray-500">{{ t('pricing.addons.' + a.key + '.summary') }}</div>
                 </td>
                 <td class="px-5 py-3 text-right whitespace-nowrap tabular-nums">
-                  {{ formatMoney(a.price) }}<span class="text-xs text-gray-500"> / {{ t('pricing.units.' + a.unit) }}</span>
+                  {{ price(a.price) }}<span class="text-xs text-gray-500"> / {{ t('pricing.units.' + a.unit) }}</span>
                 </td>
               </tr>
             </tbody>
@@ -136,7 +136,7 @@
                 <td class="px-5 py-3 font-medium text-ink whitespace-nowrap">{{ inv.invoice_number }}</td>
                 <td class="px-5 py-3 hidden md:table-cell text-gray-600">{{ inv.project?.title || '—' }}</td>
                 <td class="px-5 py-3 hidden sm:table-cell text-gray-600 whitespace-nowrap">{{ formatDate(inv.issued_at) }}</td>
-                <td class="px-5 py-3 text-right tabular-nums whitespace-nowrap">{{ formatMoney(inv.total) }}</td>
+                <td class="px-5 py-3 text-right tabular-nums whitespace-nowrap">{{ formatMoney(inv.total, { currency: inv.currency }) }}</td>
                 <td class="px-5 py-3"><StatusBadge :status="inv.status" /></td>
                 <td class="px-5 py-3 text-right whitespace-nowrap">
                   <router-link :to="`/billing/invoices/${inv.id}`" class="text-indigo-600 hover:underline">{{ t('pricing.viewInvoice') }}</router-link>
@@ -157,9 +157,9 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
-import { activeDateLocale } from '../i18n'
-import { formatMoney } from '../services/money'
-import { HOSTING_PLANS, BUILD_PLANS, ADDONS, TERMS } from '../services/pricing'
+import { formatMoney, formatTotals } from '../services/money'
+import { formatCalendarDate } from '../services/dates'
+import { HOSTING_PLANS, BUILD_PLANS, ADDONS, TERMS, PRICING_CURRENCY } from '../services/pricing'
 import StatusBadge from '../components/StatusBadge.vue'
 import SubscriptionsPanel from '../components/SubscriptionsPanel.vue'
 
@@ -190,13 +190,17 @@ const terms = TERMS
 const summary = computed(() => {
   const paid = invoices.value.filter((i) => i.status === 'paid')
   const outstanding = invoices.value.filter((i) => ['sent', 'overdue'].includes(i.status))
-  const sum = (list) => list.reduce((n, i) => n + Number(i.total || 0), 0)
   return [
-    { key: 'summaryPaid', value: formatMoney(sum(paid)) },
-    { key: 'summaryOutstanding', value: formatMoney(sum(outstanding)) },
+    { key: 'summaryPaid', value: formatTotals(paid) },
+    { key: 'summaryOutstanding', value: formatTotals(outstanding) },
     { key: 'summaryCount', value: String(invoices.value.length) },
   ]
 })
+
+// 料金表の金額（CAD・税別）。端数が無いので "$149" のように整数で出す。
+function price(amount) {
+  return formatMoney(amount, { currency: PRICING_CURRENCY, digits: 0 })
+}
 
 function tabClass(tab) {
   return tab === activeTab.value
@@ -204,9 +208,9 @@ function tabClass(tab) {
     : 'pb-2 px-1 font-medium text-gray-500 hover:text-gray-700 cursor-pointer'
 }
 
+// 発行日は日付だけの値（UTC の 0 時で届く）。手元の時刻に直すとトロントでは前の日に見える。
 function formatDate(d) {
-  if (!d) return '—'
-  return new Date(d).toLocaleDateString(activeDateLocale(), { year: 'numeric', month: 'short', day: 'numeric' })
+  return formatCalendarDate(d)
 }
 
 onMounted(async () => {

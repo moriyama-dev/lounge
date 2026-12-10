@@ -186,6 +186,7 @@ function notifPath(n) {
     // 請求書は「料金」ページ配下の1枚に集約した（開発者・顧客で同じ画面）。
     return '/billing/invoices/' + d.invoice_id
   }
+  if (n.type === 'invoice_paid') return '/billing/invoices/' + d.invoice_id + '/receipt'
   if (n.type === 'call_scheduled') {
     // 予約通話は案件ページの「通話」タブから入る。
     return '/projects/' + d.project_id
@@ -224,6 +225,7 @@ function notifMessage(n) {
       : t('notif.taskRejected', { title: d.task_title })
   }
   if (n.type === 'invoice_sent') return t('notif.invoiceSent', { number: d.invoice_number })
+  if (n.type === 'invoice_paid') return t('notif.invoicePaid', { number: d.invoice_number })
   if (n.type === 'invitation_accepted') return t('notif.invitationAccepted', { company: d.company_name, name: d.actor_name })
   if (n.type === 'passkey_link_used') return t('notif.passkeyLinkUsed', { name: d.actor_name })
   if (n.type === 'own_passkey_added') return t('notif.ownPasskeyAdded', { device: d.device })

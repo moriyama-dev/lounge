@@ -79,7 +79,9 @@ messages the developer, all in one place instead of scattered email threads.
   connectors, freehand pen, comments and image upload, with undo / redo and autosave. A board is
   private to its creator until it is shared with a project, at which point that project's clients
   can open and edit it too.
-- **Invoices** — line items, tax, and a status (draft → sent → paid). A fixed-price job can be
+- **Invoices** — line items in CAD, with GST/HST set by the client company's province and
+  calculated on the server, and a status (draft → sent → paid). Sending an invoice notifies the
+  client; recording the payment issues a receipt and notifies them again. A fixed-price job can be
   issued as two invoices in one step: a 50% deposit and a 50% balance.
 - **In-app notifications** — a feed with read / mark-all-read, for events like a task waiting on the
   client.

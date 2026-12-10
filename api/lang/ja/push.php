@@ -113,6 +113,10 @@ return [
         'title' => '請求書が届きました',
         'body' => '請求書 :invoice_number',
     ],
+    'invoice_paid' => [
+        'title' => 'お支払いを確認しました',
+        'body' => '請求書 :invoice_number の領収書を見られます',
+    ],
     'call_scheduled' => [
         'title' => '通話の予定が入りました',
         'body' => ':host_name さん・:at（:project_title）',

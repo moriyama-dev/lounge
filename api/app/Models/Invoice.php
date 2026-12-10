@@ -14,11 +14,13 @@ class Invoice extends Model
         'company_id',
         'invoice_number',
         'status',
+        'currency',
         'issued_at',
         'due_at',
         'paid_at',
         'subtotal',
         'tax_rate',
+        'tax_label',
         'tax_amount',
         'total',
         'notes',
@@ -30,6 +32,11 @@ class Invoice extends Model
             'issued_at' => 'date',
             'due_at' => 'date',
             'paid_at' => 'datetime',
+            // 金額は小数第2位まで（CAD のセント）。MySQL と SQLite（テスト）で同じ "137.80" の形にそろえる。
+            'subtotal' => 'decimal:2',
+            'tax_rate' => 'decimal:2',
+            'tax_amount' => 'decimal:2',
+            'total' => 'decimal:2',
         ];
     }
 

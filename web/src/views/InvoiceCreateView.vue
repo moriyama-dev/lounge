@@ -13,13 +13,16 @@
             <input v-model="form.due_at" type="date" required class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           </div>
         </div>
-        <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">{{ t("invoice.taxRate") }}</label>
-          <input v-model.number="form.tax_rate" type="number" min="0" max="100" class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <!-- 税は会社の州で決まる（サーバーが計算する）。ここでは何が付くかを見せるだけ。 -->
+        <div class="rounded-lg bg-sand/60 px-4 py-3">
+          <div class="text-sm font-medium text-gray-700">
+            {{ tax ? t("invoice.taxFromCompany", { label: tax.label, rate: tax.rate, region: t("taxRegions." + tax.region) }) : t("common.loading") }}
+          </div>
+          <p class="text-xs text-gray-500 mt-0.5">{{ t("invoice.taxFromCompanyHint") }}</p>
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">{{ t("invoice.notes") }}</label>
-          <textarea v-model="form.notes" rows="2" class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          <textarea v-model="form.notes" rows="2" maxlength="5000" class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
         </div>
 
         <div>
@@ -29,10 +32,10 @@
           </div>
           <div class="space-y-2">
             <div v-for="(item, i) in form.items" :key="i" class="grid grid-cols-12 gap-2 items-center">
-              <input v-model="item.description" :placeholder="t('invoice.description')" class="col-span-5 border rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-              <input v-model.number="item.quantity" type="number" min="1" :placeholder="t('invoice.qty')" class="col-span-2 border rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-              <input v-model.number="item.unit_price" type="number" min="0" :placeholder="t('invoice.price')" class="col-span-3 border rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-              <div class="col-span-1 text-sm text-right text-gray-600">¥{{ ((item.quantity || 0) * (item.unit_price || 0)).toLocaleString() }}</div>
+              <input v-model="item.description" :placeholder="t('invoice.description')" maxlength="500" class="col-span-5 border rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <input v-model.number="item.quantity" type="number" min="0" step="0.01" :placeholder="t('invoice.qty')" class="col-span-2 border rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <input v-model.number="item.unit_price" type="number" min="0" step="0.01" :placeholder="t('invoice.price')" class="col-span-2 border rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <div class="col-span-2 text-sm text-right text-gray-600 tabular-nums">{{ money(lineCents(item)) }}</div>
               <button type="button" @click="removeItem(i)" class="col-span-1 text-red-400 hover:text-red-600 text-sm">x</button>
             </div>
           </div>
@@ -50,16 +53,17 @@
           </div>
         </div>
 
-        <div class="border-t pt-4 text-right space-y-1">
-          <div class="text-sm text-gray-600">{{ t("invoice.subtotal") }}: ¥{{ subtotal.toLocaleString() }}</div>
-          <div class="text-sm text-gray-600">{{ t("invoice.taxWithRate", { rate: form.tax_rate }) }}: ¥{{ taxAmount.toLocaleString() }}</div>
-          <div class="font-bold text-lg">{{ t("invoice.total") }}: ¥{{ total.toLocaleString() }}</div>
+        <div class="border-t pt-4 text-right space-y-1 tabular-nums">
+          <div class="text-sm text-gray-600">{{ t("invoice.subtotal") }}: {{ money(subtotalCents) }}</div>
+          <div class="text-sm text-gray-600">{{ tax ? t("invoice.taxNamed", { label: tax.label, rate: tax.rate }) : t("invoice.tax") }}: {{ money(taxCents) }}</div>
+          <div class="font-bold text-lg">{{ t("invoice.total") }}: {{ money(subtotalCents + taxCents) }}</div>
+          <p class="text-xs text-gray-400">{{ t("invoice.createHint") }}</p>
         </div>
 
         <p v-if="error" class="text-sm text-red-500 text-right">{{ error }}</p>
         <div class="flex gap-3 justify-end">
           <button type="button" @click="$router.back()" class="px-4 py-2 border rounded-lg">{{ t("common.cancel") }}</button>
-          <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">{{ t("invoice.createInvoice") }}</button>
+          <button type="submit" :disabled="saving" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50">{{ t("invoice.createInvoice") }}</button>
         </div>
       </form>
     </div>
@@ -67,10 +71,11 @@
 </template>
 
 <script setup>
-import { ref, computed } from "vue"
+import { ref, computed, onMounted } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { useI18n } from "vue-i18n"
 import api from "../api"
+import { formatMoney } from "../services/money"
 
 const { t } = useI18n()
 const route = useRoute()
@@ -80,7 +85,6 @@ const id = route.params.id
 const form = ref({
   issued_at: "",
   due_at: "",
-  tax_rate: 10,
   notes: "",
   items: [{ description: "", quantity: 1, unit_price: 0 }],
 })
@@ -88,47 +92,78 @@ const form = ref({
 const split = ref(false)
 const balanceDueAt = ref("")
 const error = ref("")
+const saving = ref(false)
+// 案件の会社の GST/HST（{ region, label, rate }）。金額の見込みを出すためだけに使う。
+const tax = ref(null)
 
-const subtotal = computed(() => form.value.items.reduce((s, i) => s + (i.quantity || 0) * (i.unit_price || 0), 0))
-const taxAmount = computed(() => Math.round(subtotal.value * form.value.tax_rate / 100))
-const total = computed(() => subtotal.value + taxAmount.value)
+/*
+ * 金額はセント単位の整数で計算する（CAD。サーバーと同じ計算）。
+ * 保存される金額はサーバーが明細と会社の州から計算し直すので、ここは見込みの表示だけ。
+ */
+const lineCents = (i) => Math.round((Number(i.quantity) || 0) * (Number(i.unit_price) || 0) * 100)
+const subtotalCents = computed(() => form.value.items.reduce((s, i) => s + lineCents(i), 0))
+const taxCents = computed(() => (tax.value ? Math.round(subtotalCents.value * tax.value.rate / 100) : 0))
+
+function money(cents) {
+  return formatMoney(cents / 100)
+}
 
 function addItem() { form.value.items.push({ description: "", quantity: 1, unit_price: 0 }) }
 function removeItem(i) { form.value.items.splice(i, 1) }
 
+onMounted(async () => {
+  try {
+    const res = await api.get(`/projects/${id}`)
+    tax.value = (res.data?.data || res.data)?.company?.tax || null
+  } catch {
+    tax.value = null
+  }
+})
+
 /*
- * API は subtotal / tax_amount / total と items を受け取る（以前は *_amount という名前で送っていて
- * 422 になり、明細も保存されていなかった）。
- * 分割するときは同じ明細を半額ずつにした2通を作る。端数は前金側に寄せる。
+ * API は日付・備考・明細（description / quantity / unit_price）だけを受け取る。
+ * 分割するときは同じ明細を半額ずつにした2通を作る。セントの端数は前金側に寄せる。
  */
 function invoicePayload(items, extra = {}) {
-  const sub = items.reduce((s, i) => s + i.quantity * i.unit_price, 0)
-  const tax = Math.round(sub * form.value.tax_rate / 100)
-  return { ...form.value, ...extra, items, subtotal: sub, tax_amount: tax, total: sub + tax }
+  const { issued_at, due_at, notes } = form.value
+  return { issued_at, due_at, notes, ...extra, items }
 }
 
 function halve(items, suffix, roundUp) {
   return items.map((i) => {
-    const line = (i.quantity || 0) * (i.unit_price || 0)
-    const half = roundUp ? Math.ceil(line / 2) : Math.floor(line / 2)
-    return { description: (i.description || "") + suffix, quantity: 1, unit_price: half }
+    const cents = lineCents(i)
+    const half = roundUp ? Math.ceil(cents / 2) : Math.floor(cents / 2)
+    return { description: (i.description || "") + suffix, quantity: 1, unit_price: half / 100 }
   })
 }
 
 async function submit() {
   error.value = ""
   const items = form.value.items.filter((i) => i.description)
+  if (items.length === 0) {
+    error.value = t("invoice.needItems")
+    return
+  }
+  saving.value = true
   try {
     if (split.value) {
       const notes = (n) => [t(n), form.value.notes].filter(Boolean).join("\n")
       await api.post(`/projects/${id}/invoices`, invoicePayload(halve(items, t("invoice.depositSuffix"), true), { notes: notes("invoice.depositNote") }))
       await api.post(`/projects/${id}/invoices`, invoicePayload(halve(items, t("invoice.balanceSuffix"), false), { notes: notes("invoice.balanceNote"), due_at: balanceDueAt.value }))
+      router.push(`/projects/${id}?tab=Invoices`)
     } else {
-      await api.post(`/projects/${id}/invoices`, invoicePayload(items.map((i) => ({ description: i.description, quantity: i.quantity || 0, unit_price: i.unit_price || 0 }))))
+      const res = await api.post(`/projects/${id}/invoices`, invoicePayload(items.map((i) => ({
+        description: i.description,
+        quantity: Number(i.quantity) || 0,
+        unit_price: Number(i.unit_price) || 0,
+      }))))
+      // 作った下書きをそのまま開く（中身を確かめて「お客さまに送付する」を押せるように）。
+      router.push(`/billing/invoices/${res.data?.data?.id}`)
     }
-    router.push(`/projects/${id}`)
   } catch (e) {
     error.value = e.response?.data?.message || t("invoice.createFailed")
+  } finally {
+    saving.value = false
   }
 }
 </script>

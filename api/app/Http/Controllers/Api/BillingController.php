@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\InvoiceResource;
 use App\Models\Invoice;
+use App\Services\SalesTax;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
@@ -38,7 +39,25 @@ class BillingController extends Controller
             return response()->json(['message' => 'Forbidden'], 403);
         }
 
-        return new InvoiceResource($invoice->load(['project.company', 'items']));
+        return (new InvoiceResource($invoice->load(['project.company', 'items'])))
+            ->additional(['meta' => ['issuer' => $this->issuer()]]);
+    }
+
+    /**
+     * 請求書・領収書の発行者欄（config/invoice.php・GST/HST の登録番号）。
+     *
+     * 名前・連絡先は以前は画面の辞書（公開リポジトリ）に直書きしていた。.env に移し、
+     * その請求書を見られる人にだけ返す。
+     */
+    private function issuer(): array
+    {
+        return [
+            'name' => config('invoice.issuer.name'),
+            'contact' => config('invoice.issuer.contact'),
+            'contact_ja' => config('invoice.issuer.contact_ja'),
+            'email' => config('invoice.issuer.email'),
+            'tax_number' => SalesTax::registrationNumber(),
+        ];
     }
 
     /**

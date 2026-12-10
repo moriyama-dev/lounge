@@ -214,10 +214,13 @@ Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
             Route::put('/projects/{project}/tasks/{task}', [TaskController::class, 'update']);
             Route::patch('/projects/{project}/tasks/{task}/deploy', [TaskController::class, 'markDeployed']);
 
-            Route::post('/projects/{project}/invoices', [InvoiceController::class, 'store']);
-            Route::put('/projects/{project}/invoices/{invoice}', [InvoiceController::class, 'update']);
-            Route::patch('/projects/{project}/invoices/{invoice}/send', [InvoiceController::class, 'send']);
-            Route::patch('/projects/{project}/invoices/{invoice}/paid', [InvoiceController::class, 'markPaid']);
+            // 請求書。送付・入金の記録で顧客全員に通知が飛ぶので回数を抑える（デモは developer が公開アカウント）。
+            Route::middleware('throttle:invoice-writes')->group(function () {
+                Route::post('/projects/{project}/invoices', [InvoiceController::class, 'store']);
+                Route::put('/projects/{project}/invoices/{invoice}', [InvoiceController::class, 'update']);
+                Route::patch('/projects/{project}/invoices/{invoice}/send', [InvoiceController::class, 'send']);
+                Route::patch('/projects/{project}/invoices/{invoice}/paid', [InvoiceController::class, 'markPaid']);
+            });
         });
 
         Route::get('/projects/{project}', [ProjectController::class, 'show']);

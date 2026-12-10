@@ -113,6 +113,10 @@ return [
         'title' => 'New invoice',
         'body' => 'Invoice :invoice_number',
     ],
+    'invoice_paid' => [
+        'title' => 'Payment received',
+        'body' => 'Your receipt for invoice :invoice_number is ready',
+    ],
     'call_scheduled' => [
         'title' => 'Call scheduled',
         'body' => ':host_name · :at (:project_title)',

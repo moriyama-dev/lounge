@@ -134,7 +134,8 @@ onMounted(async () => {
         })
         const invRes = await api.get(`/projects/${p.id}/invoices`).catch(() => ({ data: [] }))
         const invs = invRes.data?.data || invRes.data || []
-        unpaidInvoices.value += invs.filter(i => i.status !== "paid").length
+        // 未払い＝送付済み・期限切れ（下書きはまだ顧客に送っていないので数えない。料金ページの「未払い」と同じ）
+        unpaidInvoices.value += invs.filter(i => ["sent", "overdue"].includes(i.status)).length
         const msgRes = await api.get(`/projects/${p.id}/messages`).catch(() => ({ data: [] }))
         const msgs = msgRes.data?.data || msgRes.data || []
         unreadMessages.value += msgs.filter(m => !m.read_at).length

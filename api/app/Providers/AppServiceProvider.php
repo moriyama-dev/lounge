@@ -149,6 +149,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('messages', fn (Request $request) => Limit::perMinute(30)
             ->by('messages:'.$this->actorKey($request)));
 
+        // 請求書の作成・送付・入金の記録（developer だけ）。送付・入金ごとに顧客全員へスマホ通知が飛ぶ。
+        // デモでは developer のアカウントが公開されているので、通知の連打と行の量産の天井。
+        RateLimiter::for('invoice-writes', fn (Request $request) => Limit::perMinute(20)
+            ->by('invoices:'.$this->actorKey($request)));
+
         // 通知の購読・設定・テスト送信。テスト送信は外部の配信サーバーを叩くので抑える。
         RateLimiter::for('push', fn (Request $request) => Limit::perMinute(20)
             ->by('push:'.$this->actorKey($request)));
