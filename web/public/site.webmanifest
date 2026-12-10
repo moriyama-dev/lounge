@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Takumi Web Services",
-  "short_name": "Takumi",
+  "name": "Lounge - Takumi Web Services",
+  "short_name": "Lounge",
   "description": "Client portal — tasks, messages, invoices and calls",
   "start_url": "/",
   "scope": "/",
