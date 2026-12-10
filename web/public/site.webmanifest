@@ -11,5 +11,8 @@
   ],
   "theme_color": "#20324a",
   "background_color": "#fbf7ef",
-  "display": "standalone"
+  "display": "standalone",
+  "related_applications": [
+    { "platform": "webapp", "url": "/site.webmanifest" }
+  ]
 }
