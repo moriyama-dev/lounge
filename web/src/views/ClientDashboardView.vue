@@ -2,7 +2,30 @@
   <div class="max-w-4xl mx-auto px-4 py-8">
     <h1 class="text-2xl font-bold text-gray-800 mb-6">{{ t("clientDashboard.title") }}</h1>
 
-    <!-- ご依頼（依頼キュー）。確認待ちがあれば一番目立つ場所に -->
+    <!-- あなたの確認待ち：依頼の納品とタスクを 1 か所にまとめる（顧客が「どこで何を承認するか」を迷わないように） -->
+    <div class="rounded-xl p-6 mb-6 border"
+      :class="reviewItems.length ? 'bg-yellow-50 border-yellow-200' : 'bg-white border-transparent shadow'">
+      <h2 class="text-lg font-semibold" :class="reviewItems.length ? 'text-yellow-800' : 'text-gray-700'">
+        {{ t("clientDashboard.pendingYourReview") }}<span v-if="reviewItems.length" class="ml-2 text-sm font-medium">{{ t("clientDashboard.reviewCount", { n: reviewItems.length }) }}</span>
+      </h2>
+      <p class="text-xs mt-1 mb-3" :class="reviewItems.length ? 'text-yellow-700' : 'text-gray-400'">
+        {{ reviewItems.length ? t("clientDashboard.reviewLead") : t("clientDashboard.noPendingReview") }}
+      </p>
+      <router-link v-for="item in reviewItems" :key="item.key" :to="item.to"
+        class="flex justify-between items-center gap-3 bg-white rounded-lg shadow px-4 py-3 mb-2 last:mb-0 hover:shadow-md">
+        <div class="min-w-0">
+          <span class="inline-block text-xs px-2 py-0.5 rounded-full font-medium mb-1"
+            :class="item.kind === 'request' ? 'bg-indigo-100 text-indigo-700' : 'bg-teal-100 text-teal-700'">
+            {{ item.kind === "request" ? t("clientDashboard.kindRequest") : t("clientDashboard.kindTask") }}
+          </span>
+          <div class="font-medium text-gray-800 truncate">{{ item.title }}</div>
+          <div v-if="item.sub" class="text-sm text-gray-500 truncate">{{ item.sub }}</div>
+        </div>
+        <span class="shrink-0 bg-yellow-500 text-white px-3 py-1.5 rounded-lg text-sm">{{ t("clientDashboard.reviewNow") }}</span>
+      </router-link>
+    </div>
+
+    <!-- ご依頼（あなたから頼むこと） -->
     <div class="bg-white rounded-xl shadow p-6 mb-6">
       <div class="flex flex-wrap justify-between items-start gap-3">
         <div>
@@ -18,14 +41,6 @@
         <span v-if="queues.length > 1" class="font-medium text-gray-700 mr-2">{{ q.company_name }}</span>
         {{ t("clientDashboard.inQueue", { active: q.active, queued: q.counts.queued }) }}
         <span v-if="q.paused_at" class="ml-2 text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-800">{{ t("requests.paused") }}</span>
-      </div>
-      <div v-if="toReview.length" class="mt-4 bg-yellow-50 border border-yellow-200 rounded-lg p-3">
-        <div class="text-sm font-medium text-yellow-800 mb-2">{{ t("clientDashboard.yourReview", { n: toReview.length }) }}</div>
-        <router-link v-for="r in toReview" :key="r.id" :to="`/requests/${r.id}`"
-          class="flex justify-between items-center bg-white rounded-lg px-3 py-2 mb-1 last:mb-0 text-sm hover:shadow">
-          <span class="text-gray-800 truncate">{{ r.title }}</span>
-          <span class="text-yellow-700 shrink-0 ml-2">{{ t("clientDashboard.reviewNow") }} →</span>
-        </router-link>
       </div>
     </div>
 
@@ -44,34 +59,20 @@
       </div>
     </div>
 
-    <!-- Pending Review -->
-    <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-6 mb-6">
-      <h2 class="text-lg font-semibold text-yellow-800 mb-4">{{ t("clientDashboard.pendingYourReview") }}</h2>
-      <div v-if="pendingTasks.length === 0" class="text-yellow-600 text-sm">{{ t("clientDashboard.noPendingReview") }}</div>
-      <div v-for="task in pendingTasks" :key="task.id"
-        class="bg-white rounded-lg shadow px-4 py-3 mb-2 flex justify-between items-center">
-        <div>
-          <div class="font-medium text-gray-800">{{ task.title }}</div>
-          <div class="text-sm text-gray-500">{{ task.projectName }}</div>
-        </div>
-        <button @click="reviewTask(task.id)"
-          class="bg-yellow-500 text-white px-3 py-1.5 rounded-lg text-sm hover:bg-yellow-600">{{ t("clientDashboard.reviewNow") }}</button>
-      </div>
-    </div>
-
-    <!-- All Tasks -->
+    <!-- タスク（こちらから確認をお願いするもの）の一覧 -->
     <div class="bg-white rounded-xl shadow p-6 mb-6">
-      <h2 class="text-lg font-semibold text-gray-700 mb-4">{{ t("clientDashboard.allTasks") }}</h2>
+      <h2 class="text-lg font-semibold text-gray-700">{{ t("clientDashboard.allTasks") }}</h2>
+      <p class="text-xs text-gray-400 mt-1 mb-3">{{ t("clientDashboard.tasksLead") }}</p>
       <div v-if="allTasks.length === 0" class="text-gray-400 text-sm">{{ t("clientDashboard.noTasks") }}</div>
-      <div v-for="task in allTasks" :key="task.id"
-        class="flex justify-between items-center py-3 border-b last:border-0">
+      <router-link v-for="task in allTasks" :key="task.id" :to="`/client/tasks/${task.id}`"
+        class="flex justify-between items-center py-3 border-b last:border-0 hover:bg-gray-50">
         <div>
           <div class="font-medium text-gray-800">{{ task.title }}</div>
           <div class="text-sm text-gray-500">{{ task.projectName }}</div>
         </div>
-        <span class="text-xs px-2 py-1 rounded-full font-medium"
+        <span class="text-xs px-2 py-1 rounded-full font-medium shrink-0 whitespace-nowrap ml-2"
           :class="taskStatusClass(task.status)">{{ badgeLabel(task.status) }}</span>
-      </div>
+      </router-link>
     </div>
 
     <!-- Recent Messages -->
@@ -97,24 +98,33 @@
 
 <script setup>
 import InstallAppCard from "../components/InstallAppCard.vue"
-import { ref, onMounted } from "vue"
-import { useRouter } from "vue-router"
+import { ref, computed, onMounted } from "vue"
 import { useI18n } from "vue-i18n"
 import api from "../api"
 import { activeDateLocale } from "../i18n"
 
 const { t, te } = useI18n()
-const router = useRouter()
-
-function reviewTask(id) {
-  router.push(`/client/tasks/${id}`)
-}
 const projects = ref([])
 const pendingTasks = ref([])
 const allTasks = ref([])
 const recentMessages = ref([])
 const queues = ref([])
 const toReview = ref([])
+
+// 確認待ちを 1 つの並びに：依頼の納品（/requests/:id）とタスク（/client/tasks/:id）。新しい順。
+const reviewItems = computed(() => {
+  const items = [
+    ...toReview.value.map((r) => ({
+      key: `r${r.id}`, kind: "request", to: `/requests/${r.id}`, title: r.title,
+      sub: r.project?.title || r.company?.name || "", at: r.delivered_at || r.updated_at,
+    })),
+    ...pendingTasks.value.map((task) => ({
+      key: `t${task.id}`, kind: "task", to: `/client/tasks/${task.id}`, title: task.title,
+      sub: task.projectName, at: task.updated_at,
+    })),
+  ]
+  return items.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0))
+})
 
 // 生ステータス（active / pending_review 等）を badge 辞書で両言語化。未定義は生値。
 function badgeLabel(status) {

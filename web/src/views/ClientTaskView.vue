@@ -1,7 +1,9 @@
 <template>
   <div class="max-w-3xl mx-auto px-4 py-8">
-    <div v-if="task" class="space-y-6">
+    <router-link to="/client/dashboard" class="text-sm text-indigo-600 hover:underline">← {{ t("clientTask.back") }}</router-link>
+    <div v-if="task" class="space-y-6 mt-3">
       <div class="bg-white rounded-xl shadow p-6">
+        <span class="inline-block text-xs px-2 py-0.5 rounded-full font-medium mb-2 bg-teal-100 text-teal-700">{{ t("clientTask.kind") }}</span>
         <div class="flex items-start justify-between mb-4">
           <h1 class="text-xl font-bold text-gray-800">{{ task.title }}</h1>
           <StatusBadge :status="task.type" />
@@ -26,6 +28,10 @@
 
       <div v-if="!decidable" class="bg-white rounded-xl shadow p-6 text-sm text-gray-500">{{ t("clientTask.closed") }}</div>
       <div v-else class="bg-white rounded-xl shadow p-6 space-y-4">
+        <div>
+          <h2 class="font-semibold text-gray-700">{{ t("clientTask.reviewTitle") }}</h2>
+          <p class="text-sm text-gray-500 mt-1">{{ t("clientTask.reviewLead") }}</p>
+        </div>
         <div class="flex gap-4">
           <button @click="approve"
             class="flex-1 bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-700">{{ t("clientTask.approve") }}</button>
