@@ -258,6 +258,41 @@ class InvoiceTest extends TestCase
             ->assertForbidden()->assertJsonMissingPath('meta');
     }
 
+    // ------------------------------------------------------------ お支払い方法
+
+    public function test_the_payment_details_come_from_the_env_and_only_with_a_visible_invoice(): void
+    {
+        config([
+            'invoice.payment.etransfer' => 'pay@example.test',
+            'invoice.payment.bank' => "Example Bank\nAccount 0000000",
+        ]);
+        $invoice = $this->createDraft();
+        $this->actingAs($this->dev)->patchJson("{$this->base()}/{$invoice->id}/send")->assertOk();
+
+        $this->actingAs($this->client)->getJson("/billing/invoices/{$invoice->id}")
+            ->assertOk()
+            ->assertJsonPath('meta.payment.etransfer', 'pay@example.test')
+            ->assertJsonPath('meta.payment.bank', "Example Bank\nAccount 0000000");
+
+        // ほかの会社の顧客には返さない。
+        $outsider = User::factory()->client()->create();
+        $outsider->companies()->attach(Company::factory()->create()->id);
+        $this->actingAs($outsider)->getJson("/billing/invoices/{$invoice->id}")
+            ->assertForbidden()->assertJsonMissingPath('meta');
+    }
+
+    public function test_the_payment_details_are_null_when_not_configured(): void
+    {
+        config(['invoice.payment.etransfer' => null, 'invoice.payment.bank' => '']);
+        $invoice = $this->createDraft();
+        $this->actingAs($this->dev)->patchJson("{$this->base()}/{$invoice->id}/send")->assertOk();
+
+        $this->actingAs($this->client)->getJson("/billing/invoices/{$invoice->id}")
+            ->assertOk()
+            ->assertJsonPath('meta.payment.etransfer', null)
+            ->assertJsonPath('meta.payment.bank', null);
+    }
+
     // ------------------------------------------------------------ デモ
 
     public function test_the_demo_invoice_is_in_cad_with_consistent_hst(): void

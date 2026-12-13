@@ -23,4 +23,16 @@ return [
         'email' => env('INVOICE_ISSUER_EMAIL'),
     ],
 
+    /*
+     * 請求書に載せる「お支払い方法」（2026-12-13）。顧客が「どこに払えばいいか」で迷わないように。
+     * 宛先・口座は個人情報なので、発行者欄と同じく .env にだけ置き、その請求書を見られる人にだけ返す。
+     * 両方とも空なら、画面は「Takumi Web Services からご案内します」と出す（デモは空のまま）。
+     */
+    'payment' => [
+        // Interac e-Transfer の宛先（メールアドレス）。
+        'etransfer' => env('INVOICE_PAY_ETRANSFER'),
+        // 銀行振込の振込先。そのまま表示する。複数行にするときは "" で囲んで \n で区切る。
+        'bank' => env('INVOICE_PAY_BANK'),
+    ],
+
 ];

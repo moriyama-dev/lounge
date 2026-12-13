@@ -80,6 +80,8 @@
                 {{ helpBusy ? t("login.help.sending") : turnstileSiteKey && !helpToken ? t("login.help.checking") : t("login.help.send") }}
               </button>
             </form>
+            <!-- アドレスが分からない・メールが届かないときの連絡先。登録の有無に関係なく常に同じ文を出す -->
+            <p class="text-xs text-gray-500">{{ t("login.help.noEmail") }}</p>
           </div>
         </div>
 

@@ -40,7 +40,14 @@ class BillingController extends Controller
         }
 
         return (new InvoiceResource($invoice->load(['project.company', 'items'])))
-            ->additional(['meta' => ['issuer' => $this->issuer()]]);
+            ->additional(['meta' => [
+                'issuer' => $this->issuer(),
+                // お支払い方法（config/invoice.php の payment）。見られる人にだけ返す。
+                'payment' => [
+                    'etransfer' => config('invoice.payment.etransfer') ?: null,
+                    'bank' => config('invoice.payment.bank') ?: null,
+                ],
+            ]]);
     }
 
     /**

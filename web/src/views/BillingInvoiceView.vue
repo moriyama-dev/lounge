@@ -135,6 +135,29 @@
           </dl>
         </div>
 
+        <!-- お支払い方法（2026-12-13）。未払いの請求書にだけ出す。宛先・口座は .env から（config/invoice.php の payment）。
+             どちらも無ければ「ご案内します」と、メッセージへの入口を出す（顧客が行き止まりにならないように）。 -->
+        <section v-if="!isReceipt && invoice.status !== 'paid'" class="mt-6 border border-mist rounded-xl p-4 text-sm text-gray-700">
+          <h2 class="font-serif font-semibold text-ink mb-2">{{ t('pricing.payment.title') }}</h2>
+          <dl v-if="payment.etransfer || payment.bank" class="space-y-2">
+            <div v-if="payment.etransfer">
+              <dt class="text-xs text-gray-500">{{ t('pricing.payment.etransfer') }}</dt>
+              <dd class="text-ink break-all">{{ payment.etransfer }}</dd>
+            </div>
+            <div v-if="payment.bank">
+              <dt class="text-xs text-gray-500">{{ t('pricing.payment.bank') }}</dt>
+              <dd class="text-ink whitespace-pre-line">{{ payment.bank }}</dd>
+            </div>
+          </dl>
+          <p v-else>{{ t('pricing.payment.notConfigured') }}</p>
+          <p class="mt-3">{{ t('pricing.payment.reference', { number: invoice.invoice_number, due: formatDay(invoice.due_at) }) }}</p>
+          <p class="mt-1 text-gray-500">{{ t('pricing.payment.after') }}</p>
+          <router-link v-if="invoice.project?.id" :to="`/messages?project=${invoice.project.id}`"
+            class="no-print inline-block mt-3 text-navy hover:text-gold underline underline-offset-4">
+            {{ t('pricing.payment.ask') }}
+          </router-link>
+        </section>
+
         <p v-if="invoice.notes" class="mt-6 text-sm text-gray-500 border-t border-mist pt-4 whitespace-pre-line">{{ invoice.notes }}</p>
         <p v-if="isReceipt" class="mt-6 text-xs text-gray-400">{{ t('pricing.receiptFooter') }}</p>
       </article>
@@ -159,6 +182,7 @@ const auth = useAuthStore()
 
 const invoice = ref(null)
 const issuer = ref({})
+const payment = ref({})
 const loading = ref(true)
 const error = ref('')
 
@@ -213,6 +237,7 @@ async function load({ quiet = false } = {}) {
     const res = await api.get(`/billing/invoices/${route.params.id}`)
     invoice.value = res.data?.data
     issuer.value = res.data?.meta?.issuer || {}
+    payment.value = res.data?.meta?.payment || {}
   } catch (e) {
     error.value = e.response?.status === 403 || e.response?.status === 404
       ? t('pricing.invoiceNotFound')

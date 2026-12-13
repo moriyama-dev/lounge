@@ -803,6 +803,8 @@ export default {
       checkFailed: "The check isn't complete yet. If a check is shown, complete it and try again.",
       tooMany: "Too many attempts in a row, so this is paused for now. Please try again later.",
       failed: "Couldn't send. Please try again in a moment.",
+      // So nobody gets stuck when they don't remember their address or the confirmation email doesn't arrive (2026-12-13)
+      noEmail: "If you don't remember your registered email address, or no confirmation email arrives within about 10 minutes, please contact Takumi Web Services directly the way you usually do (WhatsApp, LINE, email and so on).",
     },
     passkeyRequired: "Client sign-in now uses passkeys (Face ID / fingerprint). Please tap \"Sign in with a passkey\" above. If this device has no passkey, contact Takumi Web Services and we will send you a link to add one.",
     // A browser that can't use passkeys (an old browser, for example): the "Sign in with a passkey" button is not shown
@@ -1088,6 +1090,16 @@ export default {
     billedTo: "Billed to",
     receiptFor: "Received with thanks, for {project} (invoice {number}).",
     receiptFooter: "This receipt was issued electronically.",
+    // "How to pay" on an invoice (shown only while it is unpaid)
+    payment: {
+      title: "How to pay",
+      etransfer: "Interac e-Transfer recipient",
+      bank: "Bank transfer details",
+      notConfigured: "Takumi Web Services will let you know where to send the payment.",
+      reference: "Please include the invoice number \"{number}\" in the message (memo) of your payment. Payment is due by {due}.",
+      after: "Once we confirm your payment, we'll notify you and send a receipt.",
+      ask: "Ask about this payment (messages)",
+    },
     amountReceived: "Amount received",
     noItems: "No line items.",
   },
