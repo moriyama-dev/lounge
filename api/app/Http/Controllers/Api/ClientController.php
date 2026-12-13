@@ -8,6 +8,7 @@ use App\Models\Passkey;
 use App\Models\PasskeyLink;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
+use App\Services\ClientAccess;
 use App\Services\ViewAs;
 use Illuminate\Http\Request;
 
@@ -32,6 +33,8 @@ class ClientController extends Controller
                 ]),
                 'passkeys_count' => $u->passkeys_count,
                 'created_at' => $u->created_at,
+                // 利用を止めた日時（担当者の交代・退職）。null なら利用中。
+                'deactivated_at' => $u->deactivated_at,
             ]);
 
         return response()->json($clients);
@@ -43,7 +46,7 @@ class ClientController extends Controller
      */
     public function viewAs(Request $request, User $user)
     {
-        if ($user->role !== 'client') {
+        if ($user->role !== 'client' || $user->isDeactivated()) {
             return response()->json(['message' => 'Not found'], 404);
         }
 
@@ -81,14 +84,38 @@ class ClientController extends Controller
         ]);
     }
 
-    public function destroy(Request $request, User $user)
+    /**
+     * 利用を止める（担当者の交代・退職）。アカウントは消さない。
+     * 消すと、その人のメッセージ・承認の履歴・イメージ・通話の記録も一緒に消えてしまうため。
+     * ログイン（パスキー・ログイン中の端末）とお知らせだけを止め、記録は名前つきで残す。
+     */
+    public function deactivate(User $user, ClientAccess $access)
     {
         if ($user->role !== 'client') {
             return response()->json(['message' => 'Not a client'], 422);
         }
-        $user->delete();
+        // デモは誰でも管理人として入れる。デモ用の顧客を止められると、次の人がデモを試せなくなる。
+        if (config('demo.enabled') && in_array(mb_strtolower($user->email), config('demo.accounts', []), true)) {
+            return response()->json(['message' => 'The demo client account cannot be deactivated.'], 422);
+        }
 
-        return response()->noContent();
+        if (! $user->isDeactivated()) {
+            $access->deactivate($user);
+        }
+
+        return response()->json(['id' => $user->id, 'deactivated_at' => $user->deactivated_at]);
+    }
+
+    /** 利用を再開する。鍵は戻らないので、このあとパスキー追加リンクを送って登録し直してもらう。 */
+    public function reactivate(User $user, ClientAccess $access)
+    {
+        if ($user->role !== 'client') {
+            return response()->json(['message' => 'Not a client'], 422);
+        }
+
+        $access->reactivate($user);
+
+        return response()->json(['id' => $user->id, 'deactivated_at' => null]);
     }
 
     /** 顧客が登録したパスキー（端末名・登録日・最終利用日）。鍵そのものは返さない。 */

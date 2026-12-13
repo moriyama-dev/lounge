@@ -28,6 +28,8 @@ class UserResource extends JsonResource
                 fn () => $this->email
             ),
             'role' => $this->role,
+            // 利用を止めた担当者（交代・退職）。画面は名前の横に「（退職）」と出す。
+            'deactivated' => $this->deactivated_at !== null,
             'avatar_path' => $this->avatar_path,
             // ログイン後に「パスキーを登録しませんか」と案内するかの判定用。本人にだけ返す。
             'has_passkey' => $this->when(

@@ -59,7 +59,7 @@
           <div>
             <div class="flex justify-between items-center mb-3">
               <h3 class="font-semibold text-gray-700">{{ t("companies.registeredClients") }}</h3>
-              <span class="text-xs bg-gray-100 text-gray-500 px-2 py-1 rounded-full">{{ detail.users?.length ?? 0 }}</span>
+              <span class="text-xs bg-gray-100 text-gray-500 px-2 py-1 rounded-full">{{ (detail.users || []).filter(u => !u.deactivated).length }}</span>
             </div>
             <div v-if="!detail.users?.length" class="text-sm text-gray-400 bg-gray-50 rounded-lg px-4 py-6 text-center">
               {{ t("companies.noClients") }}
@@ -68,10 +68,12 @@
               <div v-for="u in detail.users" :key="u.id"
                 class="flex items-center justify-between bg-gray-50 rounded-lg px-4 py-3">
                 <div>
-                  <div class="font-medium text-gray-800 text-sm">{{ u.name }}</div>
+                  <div class="font-medium text-sm" :class="u.deactivated ? 'text-gray-400' : 'text-gray-800'">{{ u.name }}</div>
                   <div class="text-xs text-gray-400">{{ u.email }}</div>
                 </div>
-                <span v-if="u.is_primary"
+                <span v-if="u.deactivated"
+                  class="text-xs bg-gray-200 text-gray-600 px-2 py-0.5 rounded-full">{{ t("clients.stoppedBadge") }}</span>
+                <span v-else-if="u.is_primary"
                   class="text-xs bg-indigo-100 text-indigo-600 px-2 py-0.5 rounded-full">{{ t("companies.primary") }}</span>
               </div>
             </div>

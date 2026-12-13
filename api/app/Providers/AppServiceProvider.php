@@ -23,6 +23,12 @@ class AppServiceProvider extends ServiceProvider
 
         // ログイン状態を使うたびに延ばす（App\Models\PersonalAccessToken）。
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
+
+        // 利用を止めた担当者（交代・退職）のトークンは通さない。止めるときにトークンは消しているが、
+        // どこかの経路で新しく出てしまっても入れないように、認証の入口でも確かめる（App\Services\ClientAccess）。
+        Sanctum::authenticateAccessTokensUsing(
+            fn ($token, bool $isValid) => $isValid && ! $token->tokenable?->deactivated_at
+        );
     }
 
     /**

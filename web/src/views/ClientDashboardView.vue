@@ -82,7 +82,7 @@
         class="block py-3 border-b last:border-0 hover:bg-gray-50">
         <div class="flex justify-between text-sm">
           <div>
-            <span class="font-medium">{{ msg.user?.name }}</span>
+            <span class="font-medium">{{ personName(msg.user, t) }}</span>
             <span class="text-gray-400 text-xs ml-2">{{ msg.projectName }}</span>
           </div>
           <span class="text-gray-400">{{ formatDate(msg.created_at) }}</span>
@@ -101,6 +101,7 @@ import InstallAppCard from "../components/InstallAppCard.vue"
 import { ref, computed, onMounted } from "vue"
 import { useI18n } from "vue-i18n"
 import api from "../api"
+import { personName } from "../services/people"
 import { activeDateLocale } from "../i18n"
 
 const { t, te } = useI18n()

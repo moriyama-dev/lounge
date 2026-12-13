@@ -210,7 +210,8 @@ class AccountController extends Controller
         $email = mb_strtolower(trim($data['email']));
         $user = config('demo.enabled') || in_array($email, config('demo.accounts', []), true)
             ? null
-            : User::whereRaw('LOWER(email) = ?', [$email])->where('role', 'client')->first();
+            // 利用を止めた担当者（交代・退職）は、登録の無いアドレスと同じ扱い（応答も同じ）。
+            : User::whereRaw('LOWER(email) = ?', [$email])->where('role', 'client')->active()->first();
 
         if ($user && ! AccountRequest::where('user_id', $user->id)
             ->where('kind', AccountRequest::LOGIN_HELP)

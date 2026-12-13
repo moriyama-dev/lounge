@@ -82,7 +82,7 @@
             </div>
             <p class="text-sm text-gray-700 whitespace-pre-wrap break-words mt-1">{{ x.body }}</p>
             <div class="flex items-center gap-3 text-xs text-gray-400 mt-1">
-              <span>— {{ x.display_name || x.user?.name }} · {{ formatDate(x.created_at) }}</span>
+              <span>— {{ x.display_name || personName(x.user, t) }} · {{ formatDate(x.created_at) }}</span>
               <template v-if="isMine(x)">
                 <button type="button" @click="editTestimonial(x)" class="ml-auto text-indigo-600 hover:underline cursor-pointer">{{ t('feedback.edit') }}</button>
                 <button type="button" @click="removeTestimonial(x)" class="text-red-500 hover:underline cursor-pointer">{{ t('feedback.delete') }}</button>
@@ -112,7 +112,7 @@
             </div>
             <p v-if="x.note" class="text-sm text-gray-600 whitespace-pre-wrap break-words mt-1">{{ x.note }}</p>
             <div class="flex items-center gap-3 text-xs text-gray-400 mt-1">
-              <span>{{ x.company?.name }} · {{ x.user?.name }} · {{ formatDate(x.created_at) }}</span>
+              <span>{{ x.company?.name }} · {{ personName(x.user, t) }} · {{ formatDate(x.created_at) }}</span>
               <template v-if="isMine(x) && x.status === 'new'">
                 <button type="button" @click="editReferral(x)" class="ml-auto text-indigo-600 hover:underline cursor-pointer">{{ t('feedback.edit') }}</button>
                 <button type="button" @click="removeReferral(x)" class="text-red-500 hover:underline cursor-pointer">{{ t('feedback.delete') }}</button>
@@ -129,6 +129,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
+import { personName } from '../services/people'
 import { useAuthStore } from '../stores/auth'
 import { formatDate } from '../services/requests'
 

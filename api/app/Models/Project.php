@@ -59,7 +59,8 @@ class Project extends Model
     public function members()
     {
         // 括弧でくくる。続けて where を足したときに OR の外へ漏れないように。
-        return User::query()->where(fn ($q) => $q
+        // 利用を止めた担当者（交代・退職）は数えない。
+        return User::query()->active()->where(fn ($q) => $q
             ->where('role', 'developer')
             ->orWhereHas('companies', fn ($c) => $c->whereKey($this->company_id)));
     }

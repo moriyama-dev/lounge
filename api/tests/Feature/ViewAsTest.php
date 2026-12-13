@@ -194,7 +194,7 @@ class ViewAsTest extends TestCase
         $this->assertSame(0, PersonalAccessToken::where('name', 'view-as')->count());
     }
 
-    public function test_it_ends_when_the_client_is_deleted_or_the_viewer_is_no_longer_a_developer(): void
+    public function test_it_ends_when_the_client_is_deactivated_or_the_viewer_is_no_longer_a_developer(): void
     {
         $developer = User::factory()->developer()->create();
         $client = User::factory()->client()->create();
@@ -203,7 +203,8 @@ class ViewAsTest extends TestCase
         $first = $this->startViewing($devToken, $client)->assertCreated()->json('token');
         $second = $this->startViewing($devToken, $other)->assertCreated()->json('token');
 
-        $this->as($devToken)->deleteJson("/clients/{$client->id}")->assertNoContent();
+        // 見ている途中で、その顧客の利用を止めた（担当者の交代・退職）。
+        $this->as($devToken)->postJson("/clients/{$client->id}/deactivate")->assertOk();
         $this->as($first)->getJson('/auth/me')->assertStatus(401);
 
         $developer->update(['role' => 'client']);

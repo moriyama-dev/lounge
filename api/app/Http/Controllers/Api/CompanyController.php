@@ -34,7 +34,8 @@ class CompanyController extends Controller
 
     public function index()
     {
-        $companies = Company::withCount('users')
+        // 担当者の数は、利用中の人だけ（止めた人は数えない）。
+        $companies = Company::withCount(['users' => fn ($q) => $q->whereNull('users.deactivated_at')])
             ->withCount(['invitations as pending_invites_count' => fn ($q) => $q->whereNull('accepted_at')->where('expires_at', '>', now())])
             ->get();
 
@@ -74,6 +75,7 @@ class CompanyController extends Controller
                 'name' => $u->name,
                 'email' => $u->email,
                 'is_primary' => (bool) $u->pivot->is_primary,
+                'deactivated' => $u->isDeactivated(),
             ]),
             'invitations' => $company->invitations->map(fn ($i) => [
                 'id' => $i->id,

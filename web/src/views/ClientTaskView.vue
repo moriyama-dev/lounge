@@ -18,7 +18,7 @@
         <div v-if="!approvals.length" class="text-gray-400 text-sm">{{ t("clientTask.noHistory") }}</div>
         <div v-for="a in approvals" :key="a.id" class="py-3 border-b last:border-0">
           <div class="flex justify-between">
-            <span class="font-medium text-sm">{{ a.user?.name }}</span>
+            <span class="font-medium text-sm">{{ personName(a.user, t) }}</span>
             <StatusBadge :status="a.action" />
           </div>
           <div v-if="a.comment" class="text-sm text-gray-600 mt-1">{{ a.comment }}</div>
@@ -55,6 +55,7 @@ import { ref, computed, onMounted } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { useI18n } from "vue-i18n"
 import api from "../api"
+import { personName } from "../services/people"
 import StatusBadge from "../components/StatusBadge.vue"
 import { formatDateTime } from "../services/notifications"
 

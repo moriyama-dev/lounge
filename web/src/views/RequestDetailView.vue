@@ -18,7 +18,7 @@
         <div class="text-sm text-gray-500 mt-1 flex flex-wrap gap-x-4 gap-y-1">
           <span>{{ r.company?.name }}</span>
           <router-link v-if="r.project" :to="`/projects/${r.project.id}`" class="text-indigo-600 hover:underline">{{ r.project.title }}</router-link>
-          <span v-if="r.creator">{{ t('requests.createdBy', { name: r.creator.name }) }} · {{ formatDateTime(r.created_at) }}</span>
+          <span v-if="r.creator">{{ t('requests.createdBy', { name: personName(r.creator, t) }) }} · {{ formatDateTime(r.created_at) }}</span>
         </div>
       </div>
 
@@ -115,7 +115,7 @@
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="text-xs text-gray-400 flex flex-wrap gap-x-2">
-                    <span class="font-medium text-gray-600">{{ e.type === 'comment' || e.type === 'note' ? (e.user?.name || t('requests.someone')) : eventLabel(e) }}</span>
+                    <span class="font-medium text-gray-600">{{ e.type === 'comment' || e.type === 'note' ? (personName(e.user, t) || t('requests.someone')) : eventLabel(e) }}</span>
                     <span>{{ formatDateTime(e.created_at) }}</span>
                     <span v-if="e.internal" class="text-purple-600">{{ t('requests.internalTag') }}</span>
                     <span v-if="e.meta?.rating" class="text-gold">{{ t('requests.rated', { n: e.meta.rating }) }}</span>
@@ -215,6 +215,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
+import { personName } from '../services/people'
 import { useAuthStore } from '../stores/auth'
 import RequestBadge from '../components/RequestBadge.vue'
 import RequestFormModal from '../components/RequestFormModal.vue'
@@ -251,7 +252,7 @@ const checklist = computed(() => r.value?.checklist || [])
 const backLink = computed(() => (r.value ? `/requests?company=${r.value.company_id}` : '/requests'))
 
 function eventLabel(e) {
-  const name = e.user?.name || t('requests.someone')
+  const name = personName(e.user, t) || t('requests.someone')
   return t(`requests.events.${e.type}`, { name, m: e.minutes })
 }
 

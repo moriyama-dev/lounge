@@ -32,7 +32,19 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'notification_preferences' => 'array',
+            'deactivated_at' => 'datetime',
         ];
+    }
+
+    /** 利用を止めた担当者（交代・退職）。行と記録は残るが、ログインもお知らせも止まる（App\Services\ClientAccess）。 */
+    public function isDeactivated(): bool
+    {
+        return $this->deactivated_at !== null;
+    }
+
+    public function scopeActive($query)
+    {
+        return $query->whereNull('deactivated_at');
     }
 
     /**

@@ -26,6 +26,9 @@
       </button>
     </div>
 
+    <!-- 利用を止めた人の一覧の説明 -->
+    <p v-if="activeTab === 'stopped'" class="text-sm text-gray-500 mb-4">{{ t("clients.stoppedLead") }}</p>
+
     <!-- Search (active & all tabs) -->
     <div v-if="activeTab !== 'pending'" class="mb-5">
       <input v-model="search" :placeholder="t('clients.searchPlaceholder')"
@@ -39,19 +42,23 @@
     <template v-else-if="activeTab !== 'pending'">
       <div v-if="filteredClients.length === 0" class="text-center text-gray-400 py-16">
         <div class="text-5xl mb-4">👤</div>
-        <p class="text-lg font-medium">{{ search ? t("clients.noResults") : t("clients.noClients") }}</p>
-        <p class="text-sm mt-1">{{ search ? t("clients.tryDifferent") : t("clients.inviteHint") }}</p>
+        <p class="text-lg font-medium">{{ search ? t("clients.noResults") : (activeTab === 'stopped' ? t("clients.noStopped") : t("clients.noClients")) }}</p>
+        <p v-if="search || activeTab !== 'stopped'" class="text-sm mt-1">{{ search ? t("clients.tryDifferent") : t("clients.inviteHint") }}</p>
       </div>
       <div v-else class="space-y-3">
         <div v-for="c in filteredClients" :key="c.id"
-          class="bg-white rounded-xl shadow px-6 py-4 flex items-center justify-between">
-          <div class="flex items-center gap-4">
+          class="bg-white rounded-xl shadow px-6 py-4 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-4 min-w-0">
             <div class="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold text-sm flex-shrink-0">
               {{ initials(c.name) }}
             </div>
-            <div>
-              <div class="font-semibold text-gray-800">{{ c.name }}</div>
-              <div class="text-sm text-gray-400">{{ c.email }}</div>
+            <div class="min-w-0">
+              <div class="font-semibold" :class="c.deactivated_at ? 'text-gray-400' : 'text-gray-800'">
+                {{ c.name }}
+                <span v-if="c.deactivated_at" class="ml-1 align-middle text-xs font-medium bg-gray-200 text-gray-600 px-2 py-0.5 rounded-full">{{ t("clients.stoppedBadge") }}</span>
+              </div>
+              <div class="text-sm text-gray-400 truncate" :title="c.email">{{ c.email }}</div>
+              <div v-if="c.deactivated_at" class="text-xs text-gray-400 mt-0.5">{{ t("clients.stoppedOn", { date: formatDate(c.deactivated_at) }) }}</div>
               <div class="flex flex-wrap gap-1.5 mt-1">
                 <span v-for="comp in c.companies" :key="comp.id"
                   class="inline-flex items-center text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
@@ -69,6 +76,12 @@
             <div class="text-xs text-gray-400 hidden sm:block">
               {{ t("clients.joined") }}<br>{{ formatDate(c.created_at) }}
             </div>
+            <!-- 利用を止めた人：再開だけ（鍵は戻らないので、再開のあとパスキー追加リンクを送る） -->
+            <button v-if="c.deactivated_at" @click="reactivateClient(c)" :disabled="reactivating === c.id"
+              class="text-xs text-indigo-700 border border-indigo-200 hover:bg-indigo-50 px-2 py-1.5 rounded-lg transition whitespace-nowrap cursor-pointer disabled:opacity-50">
+              {{ t("clients.reactivate") }}
+            </button>
+            <template v-else>
             <!-- パスキー（顔・指紋でのログイン）。押すと一覧と取り消し -->
             <button @click="openPasskeys(c)" :title="t('clients.passkeys')"
               class="text-xs border px-2 py-1.5 rounded-lg transition whitespace-nowrap"
@@ -85,9 +98,10 @@
               {{ t("common.edit") }}
             </button>
             <button @click="confirmRemove(c)"
-              class="text-xs text-gray-400 hover:text-red-500 border border-gray-200 hover:border-red-300 px-2 py-1.5 rounded-lg transition">
+              class="text-xs text-gray-400 hover:text-red-500 border border-gray-200 hover:border-red-300 px-2 py-1.5 rounded-lg transition whitespace-nowrap">
               {{ t("clients.remove") }}
             </button>
+            </template>
           </div>
         </div>
       </div>
@@ -277,9 +291,14 @@
     <div v-if="removing" class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
       <div class="bg-white rounded-xl shadow-xl p-6 w-full max-w-sm">
         <h2 class="text-lg font-semibold text-gray-800 mb-2">{{ t("clients.removeTitle") }}</h2>
-        <i18n-t keypath="clients.removeBody" tag="p" scope="global" class="text-sm text-gray-500 mb-5">
+        <i18n-t keypath="clients.removeBody" tag="p" scope="global" class="text-sm text-gray-500 mb-3">
           <template #name><strong>{{ removing.name }}</strong></template>
         </i18n-t>
+        <ul class="text-sm text-gray-500 list-disc pl-5 space-y-1 mb-5">
+          <li>{{ t("clients.removePoint1") }}</li>
+          <li>{{ t("clients.removePoint2") }}</li>
+          <li>{{ t("clients.removePoint3") }}</li>
+        </ul>
         <div class="flex gap-3">
           <button @click="removing = null" class="flex-1 border rounded-lg py-2 text-sm">{{ t("common.cancel") }}</button>
           <button @click="removeClient" :disabled="removeLoading"
@@ -359,14 +378,17 @@ const editModal = reactive({
 })
 
 const tabs = computed(() => [
-  { key: 'active', label: t('clients.tabActive'), count: clients.value.length },
+  { key: 'active', label: t('clients.tabActive'), count: clients.value.filter(c => !c.deactivated_at).length },
   { key: 'pending', label: t('clients.tabPending'), count: pendingInvites.value.length },
+  // 利用を止めた人（担当者の交代・退職）。記録は残っていて、ここから再開できる。
+  { key: 'stopped', label: t('clients.tabStopped'), count: clients.value.filter(c => c.deactivated_at).length },
 ])
 
 const filteredClients = computed(() => {
   const q = search.value.toLowerCase()
-  if (!q) return clients.value
-  return clients.value.filter(c =>
+  const shown = clients.value.filter(c => (activeTab.value === 'stopped') === !!c.deactivated_at)
+  if (!q) return shown
+  return shown.filter(c =>
     c.name.toLowerCase().includes(q) ||
     c.email.toLowerCase().includes(q) ||
     c.companies.some(comp => comp.name.toLowerCase().includes(q))
@@ -563,13 +585,35 @@ function confirmRemove(c) {
 async function removeClient() {
   removeLoading.value = true
   try {
-    await api.delete(`/clients/${removing.value.id}`)
-    clients.value = clients.value.filter(c => c.id !== removing.value.id)
+    // アカウントは消さない（記録を残すため）。ログインとお知らせだけを止める。
+    const res = await api.post(`/clients/${removing.value.id}/deactivate`)
+    const row = clients.value.find(c => c.id === removing.value.id)
+    if (row) {
+      row.deactivated_at = res.data?.deactivated_at || new Date().toISOString()
+      row.passkeys_count = 0
+    }
     removing.value = null
   } catch (e) {
     alert(e.response?.data?.message || t('clients.removeFailed'))
   } finally {
     removeLoading.value = false
+  }
+}
+
+// 利用を再開する。鍵は戻らないので、続けてパスキー追加リンクを送ってもらう。
+const reactivating = ref(null)
+async function reactivateClient(c) {
+  if (!window.confirm(t('clients.reactivateConfirm', { name: c.name }))) return
+  reactivating.value = c.id
+  try {
+    await api.post(`/clients/${c.id}/reactivate`)
+    c.deactivated_at = null
+    activeTab.value = 'active'
+    alert(t('clients.reactivated', { name: c.name }))
+  } catch (e) {
+    alert(e.response?.data?.message || t('clients.reactivateFailed'))
+  } finally {
+    reactivating.value = null
   }
 }
 

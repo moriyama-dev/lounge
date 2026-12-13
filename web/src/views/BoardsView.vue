@@ -240,6 +240,7 @@ import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
+import { personName } from '../services/people'
 import { useAuthStore } from '../stores/auth'
 import { activeDateLocale } from '../i18n'
 import BoardIcon from '../components/board/BoardIcon.vue'
@@ -399,7 +400,7 @@ function initials(name) {
 }
 
 function ownerName(b) {
-  return b.is_owner ? t('boards.you') : (b.owner?.name || '—')
+  return b.is_owner ? t('boards.you') : personName(b.owner, t, '—')
 }
 
 function ago(iso) {

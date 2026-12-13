@@ -127,10 +127,14 @@ class ProjectAccessTest extends TestCase
             ->assertStatus(403);
 
         $this->actingAs($client, 'sanctum')
-            ->deleteJson("/clients/{$victim->id}")
+            ->postJson("/clients/{$victim->id}/deactivate")
             ->assertStatus(403);
 
-        $this->assertDatabaseHas('users', ['id' => $victim->id, 'email' => $victim->email]);
+        $this->actingAs($client, 'sanctum')
+            ->postJson("/clients/{$victim->id}/reactivate")
+            ->assertStatus(403);
+
+        $this->assertDatabaseHas('users', ['id' => $victim->id, 'email' => $victim->email, 'deactivated_at' => null]);
     }
 
     public function test_a_developer_can_still_use_the_client_directory(): void

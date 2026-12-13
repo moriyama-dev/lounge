@@ -103,7 +103,7 @@
           <div class="px-4 py-3 flex items-start gap-2">
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium text-ink truncate">{{ b.title }}</div>
-              <div class="text-xs text-gray-400 truncate">{{ b.owner?.name }}</div>
+              <div class="text-xs text-gray-400 truncate">{{ personName(b.owner, t) }}</div>
             </div>
             <button v-if="b.can_delete" @click.stop="unlinkBoard(b)" :title="t('projectDetail.unlinkBoard')"
               class="text-xs text-gray-400 hover:text-red-500 cursor-pointer px-1">✕</button>
@@ -159,7 +159,7 @@
               <div class="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 text-xs font-bold">
                 {{ initials(msg.user?.name) }}
               </div>
-              <span class="font-medium text-gray-800 text-sm">{{ msg.user?.name }}</span>
+              <span class="font-medium text-gray-800 text-sm">{{ personName(msg.user, t) }}</span>
             </div>
             <span class="text-xs text-gray-400">{{ formatDate(msg.created_at) }}</span>
           </div>
@@ -176,7 +176,7 @@
                   <div class="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 text-[10px] font-bold">
                     {{ initials(r.user?.name) }}
                   </div>
-                  <span class="font-medium text-gray-700 text-xs">{{ r.user?.name }}</span>
+                  <span class="font-medium text-gray-700 text-xs">{{ personName(r.user, t) }}</span>
                 </div>
                 <span class="text-xs text-gray-400">{{ formatDate(r.created_at) }}</span>
               </div>
@@ -242,6 +242,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
+import { personName } from '../services/people'
 import { activeDateLocale } from '../i18n'
 import { useAuthStore } from '../stores/auth'
 import StatusBadge from '../components/StatusBadge.vue'

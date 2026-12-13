@@ -27,6 +27,10 @@ class PasskeyLinkController extends Controller
         if ($user->role !== 'client') {
             return response()->json(['message' => 'Not found'], 404);
         }
+        // 利用を止めた担当者には鍵を渡さない。先に「利用を再開」する。
+        if ($user->isDeactivated()) {
+            return response()->json(['message' => 'This client has been deactivated. Reactivate them first.'], 422);
+        }
 
         $data = $request->validate(['revoke_existing' => ['sometimes', 'boolean']]);
         $revoke = (bool) ($data['revoke_existing'] ?? false);
@@ -150,7 +154,7 @@ class PasskeyLinkController extends Controller
     /** 存在しない・使用済み・期限切れのリンクへの応答。使えるなら null。 */
     private function unusable(?PasskeyLink $link)
     {
-        if (! $link || ! $link->user) {
+        if (! $link || ! $link->user || $link->user->isDeactivated()) {
             return response()->json(['message' => 'Not found.'], 404);
         }
         if ($link->isUsed()) {

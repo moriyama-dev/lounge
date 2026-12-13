@@ -276,7 +276,9 @@ Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
     Route::middleware('role:developer')->group(function () {
         Route::get('/clients', [ClientController::class, 'index']);
         Route::put('/clients/{user}', [ClientController::class, 'update']);
-        Route::delete('/clients/{user}', [ClientController::class, 'destroy']);
+        // 顧客の「削除」は無くした（記録が一緒に消えるため）。利用を止める・再開するだけ。
+        Route::post('/clients/{user}/deactivate', [ClientController::class, 'deactivate']);
+        Route::post('/clients/{user}/reactivate', [ClientController::class, 'reactivate']);
         // 顧客のパスキーの一覧と取り消し（紛失・盗難・退職など）。
         Route::get('/clients/{user}/passkeys', [ClientController::class, 'passkeys']);
         Route::delete('/clients/{user}/passkeys/{passkey}', [ClientController::class, 'revokePasskey']);

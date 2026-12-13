@@ -10,7 +10,6 @@ use App\Models\Call;
 use App\Models\CallSignal;
 use App\Models\Notification;
 use App\Models\Project;
-use App\Models\User;
 use App\Services\PushNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -290,11 +289,8 @@ class CallController extends Controller
 
     private function invitableUsers(Project $project)
     {
-        return User::query()
-            ->where('role', 'developer')
-            ->orWhereHas('companies', fn ($q) => $q->whereKey($project->company_id))
-            ->orderBy('name')
-            ->get();
+        // Project::members() と同じ基準（利用を止めた担当者は呼べない）。
+        return $project->members()->orderBy('name')->get();
     }
 
     /**

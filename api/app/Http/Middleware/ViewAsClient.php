@@ -33,7 +33,8 @@ class ViewAsClient
         }
 
         $client = ViewAs::clientFor($token);
-        if (! $client) {
+        // 見ている途中で利用を止めた顧客は、そこで終わる。
+        if (! $client || $client->isDeactivated()) {
             $token->delete();
 
             return response()->json(['message' => 'Unauthenticated.'], 401);

@@ -81,7 +81,20 @@ class AuthController extends Controller
             return null;
         }
 
-        return Auth::attempt($credentials) ? Auth::user() : null;
+        if (! Auth::attempt($credentials)) {
+            return null;
+        }
+
+        // 利用を止めた担当者（交代・退職）は、パスワードが合っていても通さない。
+        // 応答は「違います」と同じにして、止めたアカウントがあることも伝えない。
+        if (Auth::user()->isDeactivated()) {
+            // attempt はログイン状態も作るので、取り消しておく。
+            Auth::logout();
+
+            return null;
+        }
+
+        return Auth::user();
     }
 
     public function logout(Request $request)

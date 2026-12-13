@@ -35,7 +35,8 @@ class AccountRequests
                 continue;
             }
             $request = AccountRequest::with('user')->find($id);
-            if (! $request?->user || $request->created_at->lt(now()->subMinutes(self::MAX_AGE_MINUTES))) {
+            if (! $request?->user || $request->user->isDeactivated()
+                || $request->created_at->lt(now()->subMinutes(self::MAX_AGE_MINUTES))) {
                 continue;
             }
 

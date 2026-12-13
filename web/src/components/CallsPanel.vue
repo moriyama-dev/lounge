@@ -94,6 +94,7 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
+import { personName } from '../services/people'
 import { activeDateLocale } from '../i18n'
 
 const props = defineProps({ projectId: { type: [String, Number], required: true } })
@@ -171,7 +172,7 @@ async function cancel(call) {
 }
 
 function names(call) {
-  return (call.participants || []).map((p) => p.user?.name).filter(Boolean).join('、')
+  return (call.participants || []).map((p) => personName(p.user, t)).filter(Boolean).join('、')
 }
 
 function formatDate(iso) {
