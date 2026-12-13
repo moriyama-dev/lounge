@@ -1,13 +1,21 @@
 <template>
-  <section v-if="visible" class="takumi-card p-5 mt-6 flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
-    <img src="/favicon-192.png" alt="" class="w-14 h-14 rounded-2xl shadow shrink-0" />
-    <div class="flex-1 min-w-0">
-      <div class="font-semibold text-ink">{{ t("install.title") }}</div>
-      <p class="text-sm text-gray-500 mt-0.5">{{ t("install.lead") }}</p>
-    </div>
-    <div class="flex flex-col items-center gap-1 shrink-0">
-      <button @click="install" class="btn-takumi px-5 py-2.5 font-medium cursor-pointer whitespace-nowrap">📲 {{ t("install.button") }}</button>
-      <button @click="dismiss" class="text-xs text-gray-400 hover:text-gray-600 cursor-pointer">{{ t("install.later") }}</button>
+  <section v-if="visible" class="mt-6">
+    <!-- 横並びにするかは、画面の幅ではなくカード自身の幅で決める（@container）。ログイン画面の細い列
+         （max-w-md）では、画面が広くても縦に積む。以前は sm: で決めていて、説明が 1 行 4 文字ほどに
+         潰れ、ボタンがカードからはみ出していた（2026-12-13）。
+         下の手順の案内（fixed）を @container の中に入れないこと。中に入れると、画面ではなくカードに貼り付く。 -->
+    <div class="@container">
+      <div class="takumi-card p-5 flex flex-col @xl:flex-row items-center gap-4 text-center @xl:text-left">
+        <img src="/favicon-192.png" alt="" class="w-14 h-14 rounded-2xl shadow shrink-0" />
+        <div class="flex-1 min-w-0">
+          <div class="font-semibold text-ink">{{ t("install.title") }}</div>
+          <p class="text-sm text-gray-500 mt-0.5">{{ t("install.lead") }}</p>
+        </div>
+        <div class="flex flex-col items-center gap-1 shrink-0">
+          <button @click="install" class="btn-takumi px-5 py-2.5 font-medium cursor-pointer whitespace-nowrap">📲 {{ t("install.button") }}</button>
+          <button @click="dismiss" class="text-xs text-gray-400 hover:text-gray-600 cursor-pointer">{{ t("install.later") }}</button>
+        </div>
+      </div>
     </div>
 
     <!-- 手順の案内（iPhone など、ボタン 1 つではインストールできないとき）。開いている端末・ブラウザで中身を変える。 -->

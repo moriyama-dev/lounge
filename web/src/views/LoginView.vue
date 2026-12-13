@@ -49,15 +49,22 @@
           <p v-if="passkeyError" class="text-red-500 text-sm mt-2">{{ passkeyError }}</p>
         </template>
 
+        <!-- パスキーが使えないブラウザで、client はパスワードでも入れないとき。
+             パスワードの欄を見せても顧客は入れないので、開き直してもらう案内だけを出す -->
+        <p v-if="noPasskeyNotice" class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 leading-relaxed">
+          {{ t("login.noPasskey") }}
+        </p>
+
         <!-- ログインできないとき（顧客向け）。登録済みのアドレスなら developer に知らせる。
              応答は登録の有無に関係なく同じ（CLAUDE.md §22） -->
-        <div :class="canUsePasskey ? 'mt-5' : 'mb-6'">
+        <div :class="canUsePasskey || noPasskeyNotice ? 'mt-5' : 'mb-6'">
           <button type="button" @click="helpOpen = !helpOpen" :aria-expanded="helpOpen" aria-controls="login-help"
             class="text-sm text-navy hover:text-gold underline underline-offset-4 cursor-pointer">
             {{ t("login.help.toggle") }} <span aria-hidden="true">{{ helpOpen ? "▴" : "▾" }}</span>
           </button>
           <div v-if="helpOpen" id="login-help" class="mt-3 bg-sand border border-mist rounded-xl p-4 space-y-3 text-sm text-gray-700 leading-relaxed">
-            <p><span class="font-semibold text-ink">{{ t("login.help.pcTitle") }}</span><br />{{ t("login.help.pcBody") }}</p>
+            <!-- QR の案内は「パスキーでログイン」のボタンがあるときだけ（無いのに「押すと」と書かない） -->
+            <p v-if="canUsePasskey"><span class="font-semibold text-ink">{{ t("login.help.pcTitle") }}</span><br />{{ t("login.help.pcBody") }}</p>
             <p><span class="font-semibold text-ink">{{ t("login.help.deviceTitle") }}</span><br />{{ t("login.help.deviceBody") }}</p>
             <p v-if="helpSent" class="text-green-800 bg-green-50 border border-green-200 rounded-xl px-3 py-2.5">{{ t("login.help.sent") }}</p>
             <form v-else @submit.prevent="sendHelp" class="space-y-3">
@@ -76,25 +83,28 @@
           </div>
         </div>
 
-        <!-- パスワード。デモ（採用担当向け）とパスキーが使えないブラウザでは開いておく。
-             それ以外は一番下に目立たないリンクで畳む（client は移行期間だけ・developer 用） -->
-        <template v-if="showPassword">
+        <!-- パスワード。最初から開いておくのは、パスワードで入る人が顧客にもいるときだけ
+             （デモ＝採用担当向け／パスキーが使えないブラウザで、client もパスワードで入れる移行期間）。
+             それ以外は一番下の目立たない見出しの下に畳む（developer 用。押すたびに開閉する） -->
+        <template v-if="passwordAlwaysOpen">
           <div v-if="canUsePasskey" class="flex items-center gap-3 my-6 text-xs text-gray-400">
             <span class="flex-1 border-t border-mist"></span>{{ t("login.or") }}<span class="flex-1 border-t border-mist"></span>
           </div>
           <p class="text-sm font-medium text-gray-700 mb-3">{{ t("login.passwordHeading") }}</p>
         </template>
-        <div v-else class="mt-8 pt-4 border-t border-mist/70 text-center">
-          <button type="button" @click="passwordOpen = true"
+        <div v-else-if="passwordToggleReady" class="mt-8 pt-4 border-t border-mist/70 text-center">
+          <button type="button" @click="togglePassword" :aria-expanded="passwordOpen" aria-controls="login-password-form"
             class="text-xs text-gray-400 hover:text-navy underline cursor-pointer">
             {{ clientPassword ? t("login.passwordToggle") : t("login.passwordAdminToggle") }}
+            <span aria-hidden="true">{{ passwordOpen ? "▴" : "▾" }}</span>
           </button>
         </div>
 
-        <form v-if="showPassword" @submit.prevent="handleLogin" class="space-y-5">
+        <form v-if="showPassword" id="login-password-form" @submit.prevent="handleLogin" class="space-y-5"
+          :class="passwordAlwaysOpen ? '' : 'mt-5'">
           <div>
             <label for="login-email" class="block text-sm font-medium text-gray-700 mb-1.5">{{ t("login.email") }}</label>
-            <input id="login-email" v-model="email" type="email" required autocomplete="username"
+            <input id="login-email" ref="emailInput" v-model="email" type="email" required autocomplete="username"
               class="w-full bg-sand border border-mist rounded-xl px-4 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-gold/60 focus:border-gold transition" />
           </div>
           <div>
@@ -138,7 +148,7 @@
 
 <script setup>
 import InstallAppCard from "../components/InstallAppCard.vue"
-import { ref, computed, onMounted } from "vue"
+import { ref, computed, onMounted, nextTick } from "vue"
 import api from "../api"
 import { useRouter, useRoute } from "vue-router"
 import { useI18n } from "vue-i18n"
@@ -166,12 +176,23 @@ const passkeyBusy = ref(false)
 const passkeyError = ref("")
 const copied = ref(false)
 
-// パスワードの欄は、デモ（採用担当向け）とパスキーが使えないブラウザでだけ開いておく。
-// それ以外は一番下のリンクで開く。client がパスワードで入れる移行期間（本番の CLIENT_PASSWORD_LOGIN=true）は
-// リンクの文言を client 向けに、止めた後は「管理者用」にする。
+// パスワードの欄を最初から開いておくのは、顧客にもパスワードで入る人がいるときだけ:
+// デモ（採用担当向け）と、パスキーが使えないブラウザで client もパスワードで入れる移行期間
+// （本番の CLIENT_PASSWORD_LOGIN=true）。それ以外は一番下の見出しで開閉する。見出しの文言は、
+// 移行期間は client 向け、止めた後は「管理者用」。
+// client のパスワードを止めた後は、パスキーが使えないブラウザでも畳んでおく。開いていると顧客が
+// メールアドレスとパスワードを入れてしまい、入れないうえに、無いボタンを案内されていた（2026-12-13）。
 const clientPassword = ref(false)
+const methodsLoaded = ref(false)
 const passwordOpen = ref(false)
-const showPassword = computed(() => isDemo || !canUsePasskey || passwordOpen.value)
+const emailInput = ref(null)
+const passwordAlwaysOpen = computed(() => isDemo || (!canUsePasskey && clientPassword.value))
+const showPassword = computed(() => passwordAlwaysOpen.value || passwordOpen.value)
+// パスキーが使えないブラウザでは、/auth/methods の答えで開く・畳むが決まる。届くまでは出さない（ちらつき避け）。
+const passwordToggleReady = computed(() => canUsePasskey || methodsLoaded.value)
+// アプリ内ブラウザには、開き直す案内が別に出る（inApp）ので重ねない。
+const noPasskeyNotice = computed(() =>
+  !canUsePasskey && !isDemo && !inApp && methodsLoaded.value && !clientPassword.value)
 const turnstileSiteKey = ref(null)
 onMounted(async () => {
   try {
@@ -179,7 +200,15 @@ onMounted(async () => {
     clientPassword.value = !!data.client_password
     turnstileSiteKey.value = data.turnstile_site_key || null
   } catch {}
+  methodsLoaded.value = true
 })
+
+async function togglePassword() {
+  passwordOpen.value = !passwordOpen.value
+  if (!passwordOpen.value) return
+  await nextTick()
+  emailInput.value?.focus()
+}
 
 // 「ログインできないとき」。?help=1 で開いた状態から始める（パスワードを忘れた画面からの案内用）。
 const route = useRoute()
@@ -295,7 +324,8 @@ async function handleLogin() {
     error.value = e.response?.status === 429
       ? t("login.locked")
       : e.response?.data?.passkey_required
-        ? t("login.passkeyRequired")
+        // 「上の『パスキーでログイン』を押して」は、そのボタンが出ているときだけ言う。
+        ? t(canUsePasskey ? "login.passkeyRequired" : "login.passkeyRequiredNoPasskey")
         : e.response?.data?.message || t("login.failed")
   } finally {
     loading.value = false

@@ -805,6 +805,9 @@ export default {
       failed: "Couldn't send. Please try again in a moment.",
     },
     passkeyRequired: "Client sign-in now uses passkeys (Face ID / fingerprint). Please tap \"Sign in with a passkey\" above. If this device has no passkey, contact Takumi Web Services and we will send you a link to add one.",
+    // A browser that can't use passkeys (an old browser, for example): the "Sign in with a passkey" button is not shown
+    noPasskey: "This browser can't sign you in with a passkey (Face ID / fingerprint). Please open this page again in a recent version of Safari, Chrome or Edge. If you still can't sign in, let us know from \"Can't sign in?\" below.",
+    passkeyRequiredNoPasskey: "Client sign-in now uses passkeys (Face ID / fingerprint). This browser can't use passkeys, so please open this page again in a recent version of Safari, Chrome or Edge. If your device has no passkey, let Takumi Web Services know from \"Can't sign in?\" and we will send you a link to add one.",
     // Asked right after signing in on a computer with the phone's QR code
     offerPc: {
       title: "Add a passkey to this computer too?",
