@@ -96,6 +96,7 @@ export default {
     billing: "Pricing",
     requests: "Requests",
     feedback: "Referrals",
+    more: "More",
     logout: "Logout",
     passkeys: "Passkeys (sign-in)",
     settings: "Settings",

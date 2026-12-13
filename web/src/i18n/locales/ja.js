@@ -95,6 +95,7 @@ export default {
     billing: "料金",
     requests: "依頼",
     feedback: "推薦・紹介",
+    more: "その他",
     logout: "ログアウト",
     passkeys: "パスキー（ログイン）",
     settings: "設定",

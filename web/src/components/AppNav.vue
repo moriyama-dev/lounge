@@ -8,13 +8,26 @@
         <span class="font-serif text-xl font-semibold tracking-tight text-ink leading-none whitespace-nowrap">Takumi<span class="text-gold hidden sm:inline"> Web Services</span></span>
       </router-link>
       <!-- Inline menu: only when there is room. Narrower widths use the hamburger.
-           管理人は項目が多く、xl（1280px）では右側のベル・名前と重なるので 2xl（1536px）から横に並べる。 -->
-      <div class="hidden gap-5" :class="bp.inline">
-        <router-link v-for="l in navLinks" :key="l.to" :to="l.to" active-class="text-indigo-600 font-medium"
+           管理人は項目が多く、xl（1280px）では右側のベル・名前と重なるので 2xl（1536px）から横に並べる。
+           まれに使うもの（イメージ・推薦・紹介・SNS Service）は「その他」の中。 -->
+      <div class="hidden gap-5 items-center" :class="bp.inline">
+        <router-link v-for="l in primaryLinks" :key="l.to" :to="l.to" active-class="text-indigo-600 font-medium"
           class="text-sm text-gray-600 hover:text-indigo-600 transition whitespace-nowrap">{{ l.icon }}{{ t(l.key) }}</router-link>
-        <!-- 別のアプリ（SNS Service）を新しいタブで開く。設定のある環境でだけ出る。 -->
-        <button v-if="auth.user?.sns_service" type="button" @click="openSnsService"
-          class="text-sm text-gray-600 hover:text-indigo-600 transition whitespace-nowrap cursor-pointer">{{ t("nav.snsService") }} ↗</button>
+        <!-- まれに使うものは「その他」にまとめる（項目を減らす・右側のベルや言語の切り替えと重ならないように） -->
+        <div v-if="hasMore" class="relative" ref="moreRef">
+          <button type="button" @click="showMore = !showMore" :aria-expanded="showMore" aria-haspopup="true"
+            class="text-sm hover:text-indigo-600 transition whitespace-nowrap cursor-pointer focus:outline-none"
+            :class="moreActive ? 'text-indigo-600 font-medium' : 'text-gray-600'">{{ t("nav.more") }} ▾</button>
+          <div v-if="showMore"
+            class="absolute left-0 top-8 min-w-[11rem] bg-white rounded-xl shadow-lg border z-50 py-1 flex flex-col">
+            <router-link v-for="l in moreLinks" :key="l.to" :to="l.to" @click="showMore = false"
+              active-class="text-indigo-600 font-medium"
+              class="px-4 py-2 text-sm text-gray-600 hover:text-indigo-600 hover:bg-gray-50 transition whitespace-nowrap">{{ t(l.key) }}</router-link>
+            <!-- 別のアプリ（SNS Service）を新しいタブで開く。設定のある環境でだけ出る。 -->
+            <button v-if="auth.user?.sns_service" type="button" @click="openSnsService"
+              class="px-4 py-2 text-sm text-left text-gray-600 hover:text-indigo-600 hover:bg-gray-50 transition whitespace-nowrap cursor-pointer">{{ t("nav.snsService") }} ↗</button>
+          </div>
+        </div>
       </div>
     </div>
     <div class="flex items-center gap-3 sm:gap-4 shrink-0">
@@ -70,11 +83,24 @@
     <div v-if="showMenu" :class="bp.collapsed"
       class="absolute top-full left-0 right-0 bg-white border-b border-mist flex flex-col px-4 sm:px-6 py-2"
       style="box-shadow: 0 8px 20px rgba(16,35,58,0.05)">
-      <router-link v-for="l in navLinks" :key="l.to" :to="l.to" @click="showMenu = false"
+      <router-link v-for="l in primaryLinks" :key="l.to" :to="l.to" @click="showMenu = false"
         active-class="text-indigo-600 font-medium"
         class="text-sm text-gray-600 hover:text-indigo-600 transition py-2">{{ l.icon }}{{ t(l.key) }}</router-link>
-      <button v-if="auth.user?.sns_service" type="button" @click="openSnsService"
-        class="text-sm text-left text-gray-600 hover:text-indigo-600 transition py-2 cursor-pointer">{{ t("nav.snsService") }} ↗</button>
+      <!-- まれに使うものは「その他」を押すと開く -->
+      <template v-if="hasMore">
+        <button type="button" @click="showMoreMobile = !showMoreMobile" :aria-expanded="showMoreMobile"
+          class="flex justify-between items-center text-sm text-left hover:text-indigo-600 transition py-2 cursor-pointer focus:outline-none"
+          :class="moreActive ? 'text-indigo-600 font-medium' : 'text-gray-600'">
+          <span>{{ t("nav.more") }}</span><span aria-hidden="true">{{ showMoreMobile ? "▴" : "▾" }}</span>
+        </button>
+        <div v-if="showMoreMobile" class="flex flex-col pl-4 ml-1 border-l-2 border-mist">
+          <router-link v-for="l in moreLinks" :key="l.to" :to="l.to" @click="showMenu = false"
+            active-class="text-indigo-600 font-medium"
+            class="text-sm text-gray-600 hover:text-indigo-600 transition py-2">{{ t(l.key) }}</router-link>
+          <button v-if="auth.user?.sns_service" type="button" @click="openSnsService"
+            class="text-sm text-left text-gray-600 hover:text-indigo-600 transition py-2 cursor-pointer">{{ t("nav.snsService") }} ↗</button>
+        </div>
+      </template>
       <!-- 管理人は上の「⚙ 設定」と同じ行き先なので出さない -->
       <router-link v-if="!auth.isDeveloper" to="/settings/passkeys" @click="showMenu = false"
         active-class="text-indigo-600 font-medium"
@@ -104,6 +130,9 @@ const showNotifications = ref(false)
 const bellRef = ref(null)
 const navRef = ref(null)
 const showMenu = ref(false)
+const moreRef = ref(null)
+const showMore = ref(false) // パソコンの幅の「その他」
+const showMoreMobile = ref(false) // ☰ の中の「その他」
 
 // メニュー項目はロールごとに1か所で定義し、横並びと折りたたみの両方で使う。
 const navLinks = computed(() => {
@@ -113,31 +142,40 @@ const navLinks = computed(() => {
     { to: '/clients', key: 'nav.clients' },
     { to: '/requests', key: 'nav.requests' },
     { to: '/projects', key: 'nav.projects' },
-    { to: '/boards', key: 'nav.boards' },
     { to: '/messages', key: 'nav.messages' },
     { to: '/billing', key: 'nav.billing' },
-    { to: '/feedback', key: 'nav.feedback' },
     // 「ログインの設定」への入口。名前を押すと開くことに気づきにくいため、管理人にだけメニューにも出す。
     // 「この顧客として見る」の間は auth.user が顧客になるので、顧客と同じく出ない。
     { to: '/settings/passkeys', key: 'nav.settings', icon: '⚙ ' },
+    // ここから下は「その他」の中（顧客のメニューと同じ並び）。
+    { to: '/boards', key: 'nav.boards', more: true },
+    { to: '/feedback', key: 'nav.feedback', more: true },
   ]
   if (auth.isClient) return [
     { to: '/client/dashboard', key: 'nav.dashboard' },
     { to: '/requests', key: 'nav.requests' },
     { to: '/projects', key: 'nav.projects' },
-    { to: '/boards', key: 'nav.boards' },
     { to: '/messages', key: 'nav.messages' },
     { to: '/billing', key: 'nav.billing' },
-    { to: '/feedback', key: 'nav.feedback' },
+    // ここから下は「その他」の中（まれに使うもの）。イメージは各プロジェクトのタブからも開ける。
+    { to: '/boards', key: 'nav.boards', more: true },
+    { to: '/feedback', key: 'nav.feedback', more: true },
   ]
   return []
 })
+const primaryLinks = computed(() => navLinks.value.filter((l) => !l.more))
+const moreLinks = computed(() => navLinks.value.filter((l) => l.more))
+const hasMore = computed(() => moreLinks.value.length > 0)
+// SNS Service（別のアプリ）も「その他」の中に入れる。
+// 今いる画面が「その他」の中のものなら、「その他」に色を付ける（どこにいるか分かるように）。
+const moreActive = computed(() => moreLinks.value.some((l) => route.path === l.to || route.path.startsWith(l.to + '/')))
 
 // SNS Service（別のアプリ）を新しいタブで開く。入場券は押すたびにサーバーが作る（60 秒・一度きり）。
 // 通信を待ってから window.open するとブラウザがポップアップとして止めるので、先に空のタブを開き、
 // URL が届いたらそこへ移動させる。タブを開けなかった環境（アプリ内ブラウザなど）では同じタブで開く。
 async function openSnsService() {
   showMenu.value = false
+  showMore.value = false
   const tab = window.open('', '_blank')
   try {
     const { data } = await api.post('/sns-service/launch', { locale: locale.value })
@@ -161,6 +199,8 @@ const bp = computed(() => auth.isDeveloper
 
 function toggleMenu() {
   showMenu.value = !showMenu.value
+  // 「その他」の中の画面にいるときは、開いた状態で見せる。
+  if (showMenu.value) showMoreMobile.value = moreActive.value
 }
 
 async function loadNotifications() {
@@ -212,6 +252,9 @@ function notifMessage(n) {
 function handleClickOutside(e) {
   if (bellRef.value && !bellRef.value.contains(e.target)) {
     showNotifications.value = false
+  }
+  if (moreRef.value && !moreRef.value.contains(e.target)) {
+    showMore.value = false
   }
   if (navRef.value && !navRef.value.contains(e.target)) {
     showMenu.value = false

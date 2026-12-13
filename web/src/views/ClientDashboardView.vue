@@ -48,15 +48,15 @@
     <div class="bg-white rounded-xl shadow p-6 mb-6">
       <h2 class="text-lg font-semibold text-gray-700 mb-4">{{ t("clientDashboard.myProjects") }}</h2>
       <div v-if="projects.length === 0" class="text-gray-400 text-sm">{{ t("clientDashboard.noProjects") }}</div>
-      <div v-for="p in projects" :key="p.id"
-        class="flex justify-between items-center py-3 border-b last:border-0">
+      <router-link v-for="p in projects" :key="p.id" :to="`/projects/${p.id}`"
+        class="flex justify-between items-center py-3 border-b last:border-0 hover:bg-gray-50">
         <div>
           <div class="font-medium text-gray-800">{{ p.title }}</div>
           <div class="text-sm text-gray-500">{{ p.company?.name }}</div>
         </div>
-        <span class="text-xs px-2 py-1 rounded-full font-medium"
+        <span class="text-xs px-2 py-1 rounded-full font-medium shrink-0 whitespace-nowrap ml-2"
           :class="statusClass(p.status)">{{ badgeLabel(p.status) }}</span>
-      </div>
+      </router-link>
     </div>
 
     <!-- タスク（こちらから確認をお願いするもの）の一覧 -->
