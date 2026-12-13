@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\PasskeyLinkController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\PushSubscriptionController;
 use App\Http\Controllers\Api\RequestQueueController;
+use App\Http\Controllers\Api\SnsServiceController;
 use App\Http\Controllers\Api\StripeWebhookController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\TaskApprovalController;
@@ -151,6 +152,13 @@ Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
      * （返るのは自分の所属会社だけ）。
      */
     Route::get('/me/companies', [CompanyController::class, 'mine']);
+
+    /*
+     * SNS Service（別のアプリ）への入口。押すたびに、60 秒で切れる一度きりの入場券を出す。
+     * POST なので「この顧客として見る」からは 403（view-as ミドルウェア）。
+     */
+    Route::post('/sns-service/launch', [SnsServiceController::class, 'launch'])
+        ->middleware('throttle:sns-launch');
 
     /*
      * 「料金」ページ。案件をまたいだ請求書・領収書の読み取り専用の窓口。

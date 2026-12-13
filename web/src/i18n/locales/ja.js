@@ -94,6 +94,8 @@ export default {
     logout: "ログアウト",
     passkeys: "パスキー（ログイン）",
     settings: "設定",
+    snsService: "SNS Service",
+    snsServiceFailed: "SNS Service を開けませんでした。少し時間をおいて、もう一度お試しください。",
   },
   notif: {
     title: "お知らせ",

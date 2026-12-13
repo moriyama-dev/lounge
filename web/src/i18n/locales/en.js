@@ -95,6 +95,8 @@ export default {
     logout: "Logout",
     passkeys: "Passkeys (sign-in)",
     settings: "Settings",
+    snsService: "SNS Service",
+    snsServiceFailed: "SNS Service could not be opened. Please try again in a moment.",
   },
   notif: {
     title: "Notifications",

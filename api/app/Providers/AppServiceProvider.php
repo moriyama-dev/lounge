@@ -135,6 +135,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('billing-redirect', fn (Request $request) => Limit::perMinute(10)
             ->by('billing:'.$this->actorKey($request)));
 
+        // SNS Service への入場券の発行。ボタンを押したときだけなので、正常なら数件/分。
+        RateLimiter::for('sns-launch', fn (Request $request) => Limit::perMinute(10)
+            ->by('sns-launch:'.$this->actorKey($request)));
+
         // 依頼キュー・推薦文・紹介の書き込み。人の手で打つ操作なので、正常なら数件/分。
         RateLimiter::for('work-requests', fn (Request $request) => Limit::perMinute(60)
             ->by('requests:'.$this->actorKey($request)));

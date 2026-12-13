@@ -53,4 +53,14 @@ return [
         'secret_key' => env('TURNSTILE_SECRET_KEY'),
     ],
 
+    /*
+     * SNS Service（別のアプリ）への入口（App\Services\SnsServiceLaunch）。
+     * secret は SNS Service 側の設定と同じ値（32 文字以上）。空なら入口は無効で、ボタンも出さない。
+     * デモは資格情報を公開しているので、デモの .env には入れない。
+     */
+    'sns_service' => [
+        'url' => env('SNS_SERVICE_URL'),
+        'secret' => env('SNS_SERVICE_SSO_SECRET'),
+    ],
+
 ];

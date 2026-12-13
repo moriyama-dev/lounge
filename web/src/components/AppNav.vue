@@ -12,6 +12,9 @@
       <div class="hidden gap-5" :class="bp.inline">
         <router-link v-for="l in navLinks" :key="l.to" :to="l.to" active-class="text-indigo-600 font-medium"
           class="text-sm text-gray-600 hover:text-indigo-600 transition whitespace-nowrap">{{ l.icon }}{{ t(l.key) }}</router-link>
+        <!-- 別のアプリ（SNS Service）を新しいタブで開く。設定のある環境でだけ出る。 -->
+        <button v-if="auth.user?.sns_service" type="button" @click="openSnsService"
+          class="text-sm text-gray-600 hover:text-indigo-600 transition whitespace-nowrap cursor-pointer">{{ t("nav.snsService") }} ↗</button>
       </div>
     </div>
     <div class="flex items-center gap-3 sm:gap-4 shrink-0">
@@ -70,6 +73,8 @@
       <router-link v-for="l in navLinks" :key="l.to" :to="l.to" @click="showMenu = false"
         active-class="text-indigo-600 font-medium"
         class="text-sm text-gray-600 hover:text-indigo-600 transition py-2">{{ l.icon }}{{ t(l.key) }}</router-link>
+      <button v-if="auth.user?.sns_service" type="button" @click="openSnsService"
+        class="text-sm text-left text-gray-600 hover:text-indigo-600 transition py-2 cursor-pointer">{{ t("nav.snsService") }} ↗</button>
       <!-- 管理人は上の「⚙ 設定」と同じ行き先なので出さない -->
       <router-link v-if="!auth.isDeveloper" to="/settings/passkeys" @click="showMenu = false"
         active-class="text-indigo-600 font-medium"
@@ -89,7 +94,7 @@ import LangSwitch from './LangSwitch.vue'
 import { notifMessage as notifMessageOf, notifPath as notifPathOf, formatDateTime } from '../services/notifications'
 import api from '../api'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
@@ -127,6 +132,27 @@ const navLinks = computed(() => {
   ]
   return []
 })
+
+// SNS Service（別のアプリ）を新しいタブで開く。入場券は押すたびにサーバーが作る（60 秒・一度きり）。
+// 通信を待ってから window.open するとブラウザがポップアップとして止めるので、先に空のタブを開き、
+// URL が届いたらそこへ移動させる。タブを開けなかった環境（アプリ内ブラウザなど）では同じタブで開く。
+async function openSnsService() {
+  showMenu.value = false
+  const tab = window.open('', '_blank')
+  try {
+    const { data } = await api.post('/sns-service/launch', { locale: locale.value })
+    if (tab) {
+      tab.opener = null
+      tab.location.replace(data.url)
+    } else {
+      window.location.assign(data.url)
+    }
+  } catch (e) {
+    tab?.close()
+    // 「この顧客として見る」の間の 403 は、api/index.js が「閲覧専用」と出すのでここでは何もしない。
+    if (!e.response?.data?.view_as) alert(t('nav.snsServiceFailed'))
+  }
+}
 
 // Tailwind が拾えるように、クラス名は省略せずに書く。
 const bp = computed(() => auth.isDeveloper

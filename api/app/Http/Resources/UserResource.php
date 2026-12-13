@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Services\SnsServiceLaunch;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -32,6 +33,11 @@ class UserResource extends JsonResource
             'has_passkey' => $this->when(
                 $request->user()?->id === $this->id,
                 fn () => $this->passkeys()->exists()
+            ),
+            // メニューに「SNS Service」を出すかどうか（設定のある環境だけ。本人にだけ返す）。
+            'sns_service' => $this->when(
+                $request->user()?->id === $this->id,
+                fn () => SnsServiceLaunch::enabled()
             ),
         ];
     }
