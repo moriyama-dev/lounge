@@ -143,7 +143,8 @@ class PushNotificationTest extends TestCase
 
         $sent = $this->push->sent[0];
         $this->assertSame($client->id, $sent['user_id']);
-        $this->assertStringStartsWith("/client/projects/{$project->id}/messages?notif=", $sent['url']);
+        // メッセージを開く画面は、顧客も開発者も同じ（メニューの「メッセージ」）。
+        $this->assertStringStartsWith("/messages?project={$project->id}&notif=", $sent['url']);
         $this->assertSame("Message from {$dev->name}", $sent['title']);
     }
 

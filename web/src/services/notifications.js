@@ -11,9 +11,8 @@ import { formatMoney } from './money'
 export function notifPath(n, { isClient = false } = {}) {
   const d = n.data || {}
   if (n.type === 'message_received') {
-    return isClient
-      ? '/client/projects/' + d.project_id + '/messages'
-      : '/messages?project=' + d.project_id
+    // メッセージを開く画面は、顧客も開発者も 1 つ（メニューの「メッセージ」）。
+    return '/messages?project=' + d.project_id
   }
   if (n.type === 'task_pending_review') {
     return isClient
@@ -89,6 +88,9 @@ export function notifMessage(n, t, { isDeveloper = false } = {}) {
         date: new Date(d.effective_at).toLocaleDateString(activeDateLocale(), { year: 'numeric', month: 'short', day: 'numeric' }),
       })
       : t('notif.subscriptionAmountChangedNext', { name: d.subscription_name, amount })
+  }
+  if (n.type === 'subscription_bank_reminder') {
+    return t(isDeveloper ? 'notif.subscriptionBankReminderDeveloper' : 'notif.subscriptionBankReminder', { name: d.subscription_name, days: d.days })
   }
   if (n.type === 'subscription_bank_failed') {
     return t(isDeveloper ? 'notif.subscriptionBankFailedDeveloper' : 'notif.subscriptionBankFailed', { name: d.subscription_name })

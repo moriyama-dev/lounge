@@ -57,7 +57,7 @@ Artisan::command('subscriptions:sync', function (StripeBilling $stripe, Subscrip
 
     foreach ($waiting as $row) {
         try {
-            $bank->reconcile($row);
+            $bank->reconcile($row, remind: true);
             $row->refresh();
             $this->line("bank setup #{$row->id} {$row->name}: ".($row->awaitsBankVerification() ? 'still waiting' : $row->status));
         } catch (ApiErrorException $e) {

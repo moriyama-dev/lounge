@@ -420,6 +420,111 @@ class BankDebitSubscriptionTest extends TestCase
     }
 
     // ------------------------------------------------------------------
+    // 少額入金の確認忘れの催促（毎日の照合のとき）
+    // ------------------------------------------------------------------
+
+    /** 少額入金の金額の入力待ちの SetupIntent。$registeredAt に口座を登録した。 */
+    private function waitingIntent(Subscription $sub, Carbon $registeredAt, string $id = 'seti_1'): SetupIntent
+    {
+        return $this->setupIntent('requires_action', $sub->id, id: $id, extra: [
+            'created' => $registeredAt->timestamp,
+            'next_action' => [
+                'type' => 'verify_with_microdeposits',
+                'verify_with_microdeposits' => [
+                    'hosted_verification_url' => 'https://payments.stripe.com/microdeposit/sacs_test',
+                    'microdeposit_type' => 'amounts',
+                ],
+            ],
+        ]);
+    }
+
+    public function test_the_daily_sync_reminds_about_an_unverified_bank_account_after_three_and_seven_days_only(): void
+    {
+        $company = $this->company();
+        $client = $this->clientOf($company);
+        $outsider = $this->clientOf(Company::factory()->create());
+        $dev = User::factory()->developer()->create();
+        $sub = $this->waitingForBank($company);
+        $registeredAt = now();
+
+        $this->partialMock(StripeBilling::class, function (MockInterface $m) use ($sub, $registeredAt) {
+            $m->shouldReceive('enabled')->andReturnTrue();
+            $m->shouldReceive('retrieveSetupIntent')->with('seti_1')->andReturn($this->waitingIntent($sub, $registeredAt));
+            $m->shouldNotReceive('startWithBankAccount');
+        });
+
+        // 2 日目まで：少額入金がまだ届いていないかもしれないので、何も出さない。
+        $this->travel(2)->days();
+        $this->artisan('subscriptions:sync')->assertSuccessful();
+        $this->assertSame(0, $this->notified($client, 'subscription_bank_reminder'));
+
+        // 3 日目：顧客と開発者に 1 回。同じ日にもう一度走っても、4 日目に走っても増えない。
+        $this->travel(1)->days();
+        $this->artisan('subscriptions:sync')->assertSuccessful();
+        $this->artisan('subscriptions:sync')->assertSuccessful();
+        $this->travel(1)->days();
+        $this->artisan('subscriptions:sync')->assertSuccessful();
+        $this->assertSame(1, $this->notified($client, 'subscription_bank_reminder'));
+        $this->assertSame(1, $this->notified($dev, 'subscription_bank_reminder'));
+        $this->assertSame(0, $this->notified($outsider, 'subscription_bank_reminder'));
+
+        // 7 日目：もう 1 回。それ以降は出さない。
+        $this->travel(3)->days();
+        $this->artisan('subscriptions:sync')->assertSuccessful();
+        $this->travel(2)->days();
+        $this->artisan('subscriptions:sync')->assertSuccessful();
+        $this->assertSame(2, $this->notified($client, 'subscription_bank_reminder'));
+        $this->assertSame(2, $this->notified($dev, 'subscription_bank_reminder'));
+        $this->assertTrue($sub->fresh()->awaitsBankVerification());
+    }
+
+    public function test_a_missed_week_sends_one_reminder_and_a_new_bank_account_starts_counting_again(): void
+    {
+        $company = $this->company();
+        $client = $this->clientOf($company);
+        $sub = $this->waitingForBank($company);
+        $first = now();
+
+        $this->partialMock(StripeBilling::class, function (MockInterface $m) use ($sub, $first) {
+            $m->shouldReceive('enabled')->andReturnTrue();
+            $m->shouldReceive('retrieveSetupIntent')->with('seti_1')->andReturn($this->waitingIntent($sub, $first));
+            $m->shouldReceive('retrieveSetupIntent')->with('seti_2')
+                ->andReturnUsing(fn () => $this->waitingIntent($sub, $first->copy()->addDays(8), 'seti_2'));
+        });
+
+        // 照合が 8 日止まっていた：2 回ぶんの日数が過ぎていても、出すのは 1 通。
+        $this->travel(8)->days();
+        $this->artisan('subscriptions:sync')->assertSuccessful();
+        $this->assertSame(1, $this->notified($client, 'subscription_bank_reminder'));
+
+        // 別の口座で登録し直した：その登録から数え直す（すぐには出さず、3 日後に出す）。
+        $sub->forceFill(['stripe_setup_intent_id' => 'seti_2'])->save();
+        $this->artisan('subscriptions:sync')->assertSuccessful();
+        $this->assertSame(1, $this->notified($client, 'subscription_bank_reminder'));
+        $this->travel(3)->days();
+        $this->artisan('subscriptions:sync')->assertSuccessful();
+        $this->assertSame(2, $this->notified($client, 'subscription_bank_reminder'));
+    }
+
+    public function test_opening_the_deposit_page_from_lounge_never_sends_a_reminder(): void
+    {
+        $company = $this->company();
+        $client = $this->clientOf($company);
+        $sub = $this->waitingForBank($company);
+        $registeredAt = now();
+
+        $this->mock(StripeBilling::class, function (MockInterface $m) use ($sub, $registeredAt) {
+            $m->shouldReceive('enabled')->andReturnTrue();
+            $m->shouldReceive('retrieveSetupIntent')->with('seti_1')->andReturn($this->waitingIntent($sub, $registeredAt));
+        });
+
+        $this->travel(5)->days();
+        $this->actingAs($client)->postJson("/billing/subscriptions/{$sub->id}/verify-bank")->assertOk();
+
+        $this->assertSame(0, $this->notified($client, 'subscription_bank_reminder'));
+    }
+
+    // ------------------------------------------------------------------
     // 引き落としの手続き中（口座引き落としは確定まで数営業日）
     // ------------------------------------------------------------------
 

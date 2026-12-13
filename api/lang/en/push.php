@@ -149,6 +149,10 @@ return [
         'title' => 'Bank account not verified',
         'body' => '":subscription_name" — please register your bank account again',
     ],
+    'subscription_bank_reminder' => [
+        'title' => 'Bank account still not verified',
+        'body' => '":subscription_name" — waiting for the micro-deposit amounts',
+    ],
     'test' => [
         'title' => 'Test notification',
         'body' => 'This device can receive notifications',

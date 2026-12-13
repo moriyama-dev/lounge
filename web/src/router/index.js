@@ -41,7 +41,8 @@ const routes = [
   { path: '/settings/passkeys', component: () => import('../views/PasskeySettingsView.vue'), meta: { auth: true } },
   { path: '/client/dashboard', component: () => import('../views/ClientDashboardView.vue'), meta: { auth: true, role: 'client' } },
   { path: '/client/tasks/:id', component: () => import('../views/ClientTaskView.vue'), meta: { auth: true, role: 'client' } },
-  { path: '/client/projects/:id/messages', component: () => import('../views/ClientMessagesView.vue'), meta: { auth: true, role: 'client' } },
+  // 前は顧客専用のメッセージ画面だった。届いている古い通知のリンクが切れないように、メニューの「メッセージ」へ送る。
+  { path: '/client/projects/:id/messages', redirect: (to) => ({ path: '/messages', query: { ...to.query, project: to.params.id } }) },
   // 旧リンク（通知やブックマーク）は新しい請求書ページへ送る。
   { path: '/client/invoices/:id', redirect: (to) => `/billing/invoices/${to.params.id}` },
 ]

@@ -2,7 +2,7 @@
   <div class="max-w-4xl mx-auto px-4 py-8">
     <h1 class="text-2xl font-bold text-gray-800 mb-6">{{ t("clientDashboard.title") }}</h1>
 
-    <!-- あなたの確認待ち：依頼の納品とタスクを 1 か所にまとめる（顧客が「どこで何を承認するか」を迷わないように） -->
+    <!-- あなたの確認待ち：依頼の納品・タスク・お支払いの手続きを 1 か所にまとめる（顧客が「どこで何をするか」を迷わない・忘れないように） -->
     <div class="rounded-xl p-6 mb-6 border"
       :class="reviewItems.length ? 'bg-yellow-50 border-yellow-200' : 'bg-white border-transparent shadow'">
       <h2 class="text-lg font-semibold" :class="reviewItems.length ? 'text-yellow-800' : 'text-gray-700'">
@@ -14,14 +14,13 @@
       <router-link v-for="item in reviewItems" :key="item.key" :to="item.to"
         class="flex justify-between items-center gap-3 bg-white rounded-lg shadow px-4 py-3 mb-2 last:mb-0 hover:shadow-md">
         <div class="min-w-0">
-          <span class="inline-block text-xs px-2 py-0.5 rounded-full font-medium mb-1"
-            :class="item.kind === 'request' ? 'bg-indigo-100 text-indigo-700' : 'bg-teal-100 text-teal-700'">
-            {{ item.kind === "request" ? t("clientDashboard.kindRequest") : t("clientDashboard.kindTask") }}
+          <span class="inline-block text-xs px-2 py-0.5 rounded-full font-medium mb-1" :class="KIND[item.kind].chip">
+            {{ t(KIND[item.kind].label) }}
           </span>
           <div class="font-medium text-gray-800 truncate">{{ item.title }}</div>
-          <div v-if="item.sub" class="text-sm text-gray-500 truncate">{{ item.sub }}</div>
+          <div v-if="item.sub" class="text-sm text-gray-500" :class="item.wrap ? '' : 'truncate'">{{ item.sub }}</div>
         </div>
-        <span class="shrink-0 bg-yellow-500 text-white px-3 py-1.5 rounded-lg text-sm">{{ t("clientDashboard.reviewNow") }}</span>
+        <span class="shrink-0 bg-yellow-500 text-white px-3 py-1.5 rounded-lg text-sm">{{ t(KIND[item.kind].action) }}</span>
       </router-link>
     </div>
 
@@ -79,7 +78,8 @@
     <div class="bg-white rounded-xl shadow p-6">
       <h2 class="text-lg font-semibold text-gray-700 mb-4">{{ t("clientDashboard.recentMessages") }}</h2>
       <div v-if="recentMessages.length === 0" class="text-gray-400 text-sm">{{ t("clientDashboard.noMessages") }}</div>
-      <div v-for="msg in recentMessages" :key="msg.id" class="py-3 border-b last:border-0">
+      <router-link v-for="msg in recentMessages" :key="msg.id" :to="`/messages?project=${msg.projectId}`"
+        class="block py-3 border-b last:border-0 hover:bg-gray-50">
         <div class="flex justify-between text-sm">
           <div>
             <span class="font-medium">{{ msg.user?.name }}</span>
@@ -88,7 +88,7 @@
           <span class="text-gray-400">{{ formatDate(msg.created_at) }}</span>
         </div>
         <div class="text-gray-700 text-sm mt-1">{{ msg.body }}</div>
-      </div>
+      </router-link>
     </div>
 
     <!-- スマホにアプリとして追加 -->
@@ -110,9 +110,23 @@ const allTasks = ref([])
 const recentMessages = ref([])
 const queues = ref([])
 const toReview = ref([])
+const payments = ref([]) // お支払いの手続き待ちのサブスク（口座の確認・支払い方法の登録）
+
+// 確認待ちの種類ごとの見た目と言葉。
+const KIND = {
+  request: { label: "clientDashboard.kindRequest", chip: "bg-indigo-100 text-indigo-700", action: "clientDashboard.reviewNow" },
+  task: { label: "clientDashboard.kindTask", chip: "bg-teal-100 text-teal-700", action: "clientDashboard.reviewNow" },
+  bank: { label: "clientDashboard.kindBank", chip: "bg-blue-100 text-blue-800", action: "clientDashboard.openNow" },
+  payment: { label: "clientDashboard.kindPayment", chip: "bg-blue-100 text-blue-800", action: "clientDashboard.openNow" },
+}
 
 // 確認待ちを 1 つの並びに：依頼の納品（/requests/:id）とタスク（/client/tasks/:id）。新しい順。
+// お支払いの手続き（口座の少額入金の確認は忘れやすく、期限もある）は、いつも一番上に置く。
 const reviewItems = computed(() => {
+  const pay = payments.value.map((s) => ({
+    key: `s${s.id}`, kind: s.awaits_bank_verification ? "bank" : "payment", to: "/billing?tab=Subscriptions", title: s.name,
+    sub: t(s.awaits_bank_verification ? "clientDashboard.bankSub" : "clientDashboard.paymentSub"), wrap: true,
+  }))
   const items = [
     ...toReview.value.map((r) => ({
       key: `r${r.id}`, kind: "request", to: `/requests/${r.id}`, title: r.title,
@@ -123,7 +137,7 @@ const reviewItems = computed(() => {
       sub: task.projectName, at: task.updated_at,
     })),
   ]
-  return items.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0))
+  return [...pay, ...items.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0))]
 })
 
 // 生ステータス（active / pending_review 等）を badge 辞書で両言語化。未定義は生値。
@@ -161,6 +175,10 @@ onMounted(async () => {
   api.get("/request-queues/mine").then((res) => { queues.value = res.data?.data || [] }).catch(() => {})
   api.get("/requests", { params: { status: "client_review" } })
     .then((res) => { toReview.value = res.data?.data || [] }).catch(() => {})
+  // オンラインの支払いが使えない環境（デモなど）では、進める先が無いので出さない。
+  api.get("/billing/subscriptions").then((res) => {
+    payments.value = res.data?.meta?.stripe_enabled ? (res.data?.data || []).filter((s) => s.awaits_checkout) : []
+  }).catch(() => {})
   try {
     const projRes = await api.get("/projects")
     const projs = projRes.data?.data || projRes.data || []
@@ -181,7 +199,7 @@ onMounted(async () => {
           if (t.status === "pending_review") pendingTasks.value.push(item)
         })
         const msgs = mRes.data?.data || mRes.data || []
-        msgs.forEach(m => allMsgs.push({ ...m, projectName: p.title }))
+        msgs.forEach(m => allMsgs.push({ ...m, projectName: p.title, projectId: p.id }))
       } catch {}
     }
 

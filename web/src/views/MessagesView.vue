@@ -2,9 +2,11 @@
   <div class="max-w-6xl mx-auto px-4 py-8">
     <h1 class="text-2xl font-bold text-gray-800 mb-6">{{ t("messages.title") }}</h1>
 
-    <div class="flex gap-4 h-[calc(100vh-12rem)]">
+    <!-- スマホの幅では、プロジェクトの一覧とやり取りを 1 つずつ見せる（横に並べると入力欄が狭すぎる）。 -->
+    <div class="flex gap-4 h-[calc(100dvh-12rem)]">
       <!-- Project list -->
-      <div class="w-64 shrink-0 bg-white rounded-xl shadow overflow-y-auto">
+      <div class="w-full md:w-64 shrink-0 bg-white rounded-xl shadow overflow-y-auto"
+        :class="selected ? 'hidden md:block' : 'block'">
         <div v-if="projects.length === 0" class="text-gray-400 text-sm p-4 text-center">{{ t("messages.noProjects") }}</div>
         <button
           v-for="p in projects"
@@ -19,7 +21,8 @@
       </div>
 
       <!-- Message thread -->
-      <div class="flex-1 flex flex-col bg-white rounded-xl shadow overflow-hidden">
+      <div class="flex-1 min-w-0 flex-col bg-white rounded-xl shadow overflow-hidden"
+        :class="selected ? 'flex' : 'hidden md:flex'">
         <div v-if="!selected" class="flex-1 flex items-center justify-center text-gray-400">
           <div class="text-center">
             <div class="text-4xl mb-2">💬</div>
@@ -28,12 +31,16 @@
         </div>
 
         <template v-else>
-          <div class="px-5 py-3 border-b">
-            <div class="font-semibold text-gray-800">{{ selected.title || selected.name }}</div>
-            <div class="text-xs text-gray-400">{{ selected.company?.name }}</div>
+          <div class="px-4 md:px-5 py-3 border-b flex items-center gap-3">
+            <button v-if="projects.length > 1" type="button" @click="backToList"
+              class="md:hidden shrink-0 text-sm text-indigo-600 hover:text-indigo-800 cursor-pointer">← {{ t("messages.backToList") }}</button>
+            <div class="min-w-0">
+              <div class="font-semibold text-gray-800 truncate">{{ selected.title || selected.name }}</div>
+              <div class="text-xs text-gray-400 truncate">{{ selected.company?.name }}</div>
+            </div>
           </div>
 
-          <div ref="threadEl" class="flex-1 overflow-y-auto p-5 space-y-4">
+          <div ref="threadEl" class="flex-1 overflow-y-auto p-3 md:p-5 space-y-4">
             <div v-if="messages.length === 0" class="text-center text-gray-400 text-sm py-8">
               {{ t("messages.empty") }}
             </div>
@@ -108,10 +115,10 @@
             </div>
           </div>
 
-          <div class="p-4 border-t">
+          <div class="p-3 md:p-4 border-t">
             <form @submit.prevent="send" class="flex gap-2">
               <input v-model="body" :placeholder="t('messages.typePlaceholder')"
-                class="flex-1 border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                class="flex-1 min-w-0 border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
               <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700">{{ t("messages.send") }}</button>
             </form>
           </div>
@@ -122,7 +129,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
@@ -155,7 +162,22 @@ onMounted(async () => {
   // 通知から来たとき（/messages?project=ID）はその案件のスレッドを開いておく。
   const fromLink = projects.value.find(p => String(p.id) === String(route.query.project))
   if (fromLink) await selectProject(fromLink)
+  // プロジェクトが 1 つだけなら、選ぶ手間を省いてすぐ開く（顧客はたいてい 1 つ）。
+  else if (projects.value.length === 1) await selectProject(projects.value[0])
 })
+
+// この画面を開いたまま、別のプロジェクトの通知を押したとき。
+watch(() => route.query.project, async (id) => {
+  if (!id || String(selected.value?.id) === String(id)) return
+  const p = projects.value.find(x => String(x.id) === String(id))
+  if (p) await selectProject(p)
+})
+
+// スマホの幅：プロジェクトの一覧に戻る。
+function backToList() {
+  selected.value = null
+  messages.value = []
+}
 
 async function selectProject(p) {
   selected.value = p

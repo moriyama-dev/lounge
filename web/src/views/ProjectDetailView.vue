@@ -146,6 +146,7 @@
 
     <!-- Messages (threaded) -->
     <div v-if="activeTab === 'Messages'" class="flex flex-col">
+      <p class="text-xs text-gray-400 mb-3">{{ t("messages.sameAsMenu") }}</p>
       <div class="space-y-4 mb-6">
         <div v-if="messages.length === 0" class="text-gray-400 text-sm py-8 text-center">
           {{ t("messages.empty") }}

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Subscription;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,9 +18,15 @@ use Illuminate\Support\Facades\DB;
  * checkout.session.completed と setup_intent.succeeded のどちらから来ても、
  * サブスクは 1 回だけ作る（行のロック＋Stripe の冪等キー）。
  * Webhook を取りこぼしても、reconcile（毎日の照合と、顧客の「確認する」ボタン）で追いつく。
+ *
+ * 少額入金での確認は、顧客が金額を入力し忘れやすい（Stripe の確認は登録から 10 日ほどで期限切れ）。
+ * 毎日の照合のときに、登録から REMIND_AFTER_DAYS 日たってもまだなら、顧客と開発者に知らせる。
  */
 class BankDebitSetup
 {
+    /** 登録から何日たったら催促するか（1 回目・2 回目）。催促はこの回数まで。 */
+    public const REMIND_AFTER_DAYS = [3, 7];
+
     public function __construct(private StripeBilling $stripe, private SubscriptionSync $sync) {}
 
     /** checkout.session.completed（mode=setup）。顧客が口座を登録し終えた。 */
@@ -56,9 +63,10 @@ class BankDebitSetup
      * 口座の確認待ちの契約を、Stripe の今の状態に合わせる（Webhook の取りこぼし対策）。
      * 確認が済んでいれば始め、失敗していれば登録し直しを案内する。
      *
+     * @param  bool  $remind  まだ確認待ちのとき、日数に応じて催促のお知らせを出すか（毎日の照合だけが true にする）
      * @return string|null まだ少額入金の確認待ちなら、Stripe の確認ページ（金額を入れる画面）の URL
      */
-    public function reconcile(Subscription $local): ?string
+    public function reconcile(Subscription $local, bool $remind = false): ?string
     {
         if (! $local->awaitsBankVerification()) {
             return null;
@@ -80,8 +88,48 @@ class BankDebitSetup
         }
 
         $url = data_get($setupIntent, 'next_action.verify_with_microdeposits.hosted_verification_url');
+        $url = is_string($url) && str_starts_with($url, 'https://') ? $url : null;
 
-        return is_string($url) && str_starts_with($url, 'https://') ? $url : null;
+        // 催促するのは、顧客が金額を入力できる状態（確認ページがある）のときだけ。
+        if ($remind && $url !== null) {
+            $this->remindIfDue($local, $setupIntent);
+        }
+
+        return $url;
+    }
+
+    /**
+     * 口座の登録から日数がたっても確認が済んでいなければ、顧客と開発者に知らせる。
+     * 同じ登録について、REMIND_AFTER_DAYS の各日数で 1 回ずつ（毎日は出さない）。
+     */
+    private function remindIfDue(Subscription $local, object $setupIntent): void
+    {
+        $created = $setupIntent->created ?? null;
+        if (! is_int($created)) {
+            return;
+        }
+
+        $days = (int) Carbon::createFromTimestamp($created)->diffInDays(now());
+        $due = count(array_filter(self::REMIND_AFTER_DAYS, fn (int $after) => $days >= $after));
+
+        $reminded = DB::transaction(function () use ($local, $setupIntent, $due) {
+            $row = Subscription::with('company')->whereKey($local->id)->lockForUpdate()->first();
+            if (! $row || $row->stripe_setup_intent_id !== $setupIntent->id || ! $row->company) {
+                return null;
+            }
+
+            $sent = $row->bank_reminder_intent_id === $setupIntent->id ? (int) $row->bank_reminders_sent : 0;
+            if ($due <= $sent) {
+                return null;
+            }
+
+            // 日数を飛び越えていても、1 回の照合で出すのは 1 通だけ。
+            $row->forceFill(['bank_reminder_intent_id' => $setupIntent->id, 'bank_reminders_sent' => $due])->save();
+
+            return $row;
+        });
+
+        $reminded?->notify('subscription_bank_reminder', ['days' => $days], developers: true);
     }
 
     private function handle(Subscription $local, object $setupIntent): void

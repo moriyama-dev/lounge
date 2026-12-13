@@ -59,6 +59,7 @@ class PushNotifier
         'subscription_payment_failed' => 'subscription',
         'subscription_amount_changed' => 'subscription',
         'subscription_bank_failed' => 'subscription',
+        'subscription_bank_reminder' => 'subscription',
         // 招待リンクから新しい顧客が登録した。安全上の知らせなので、分類の設定に関係なく送る。
         'invitation_accepted' => null,
         // パスキー追加リンクが使われた。本人の知らない追加に気づけるよう、設定に関係なく送る。
@@ -179,9 +180,8 @@ class PushNotifier
         $isClient = $user->role === 'client';
 
         return match (true) {
-            $type === 'message_received' => $isClient
-                ? "/client/projects/{$project}/messages"
-                : "/messages?project={$project}",
+            // メッセージを開く画面は、顧客も開発者も 1 つ（メニューの「メッセージ」）。
+            $type === 'message_received' => "/messages?project={$project}",
             $type === 'task_pending_review' => $isClient
                 ? '/client/tasks/'.($data['task_id'] ?? '')
                 : "/projects/{$project}",

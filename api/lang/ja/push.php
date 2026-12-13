@@ -149,6 +149,10 @@ return [
         'title' => '銀行口座を確認できませんでした',
         'body' => '「:subscription_name」もう一度ご登録ください',
     ],
+    'subscription_bank_reminder' => [
+        'title' => '銀行口座の確認がまだ済んでいません',
+        'body' => '「:subscription_name」少額入金の金額の入力待ちです',
+    ],
     'test' => [
         'title' => 'テスト通知',
         'body' => 'この端末で通知を受け取れます',
