@@ -9,6 +9,10 @@
         <h1 class="font-serif text-3xl font-semibold text-ink text-center leading-tight">Takumi Web Services</h1>
         <div class="takumi-gold-rule mt-3"></div>
         <p v-if="!pcOffer" class="text-sm text-gray-500 mt-3">{{ t("login.subtitle") }}</p>
+        <!-- SNS Service の入口から来た人に、ログインのあとどうなるかを先に知らせる -->
+        <p v-if="toSnsService && !pcOffer" class="text-sm text-navy bg-sand border border-mist rounded-xl px-4 py-2.5 mt-3 text-center leading-relaxed">
+          {{ t("login.snsServiceNext") }}
+        </p>
       </div>
       <!-- スマホの QR でパソコンにログインした直後。共用 PC なら断れるようにする -->
       <div v-if="pcOffer" class="takumi-card p-8 space-y-4">
@@ -239,7 +243,11 @@ async function sendHelp() {
   }
 }
 
+// SNS Service（別のアプリ）の入口から来た人は、ログインのあとそこへ戻す（router/index.js）。
+const toSnsService = route.query.next === "sns-service"
+
 function home() {
+  if (toSnsService) return "/sns-service"
   return auth.isDeveloper ? "/dashboard" : "/client/dashboard"
 }
 
@@ -321,7 +329,8 @@ async function handleLogin() {
   loading.value = true
   try {
     await auth.login(email.value, password.value)
-    router.push(await shouldSuggestPasskey() ? "/settings/passkeys?welcome=1" : home())
+    // SNS Service へ向かう途中の人には、パスキーの案内を挟まない（次に普通にログインしたときに出る）。
+    router.push(!toSnsService && await shouldSuggestPasskey() ? "/settings/passkeys?welcome=1" : home())
   } catch (e) {
     error.value = e.response?.status === 429
       ? t("login.locked")

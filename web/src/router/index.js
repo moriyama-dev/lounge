@@ -4,6 +4,8 @@ import { useAuthStore } from '../stores/auth'
 const routes = [
   { path: '/', redirect: '/dashboard' },
   { path: '/login', component: () => import('../views/LoginView.vue'), meta: { guest: true } },
+  // SNS Service（別のアプリ）の入口。ログイン済みならすぐ移動し、まだならログインを経てここに戻る。
+  { path: '/sns-service', component: () => import('../views/SnsServiceLaunchView.vue'), meta: { auth: true, fullscreen: true } },
   { path: '/invite/:token', component: () => import('../views/InviteView.vue') },
   { path: '/passkey-link/:token', component: () => import('../views/PasskeyLinkView.vue') },
   // ログイン用メールアドレスの変更の確認（新しいアドレスに届いたリンク）と、パスワードの再設定（developer）。§21
@@ -58,8 +60,15 @@ router.beforeEach(async (to) => {
   if (auth.token && !auth.user) {
     await auth.fetchUser()
   }
-  if (to.meta.auth && !auth.isAuthenticated) return '/login'
-  if (to.meta.guest && auth.isAuthenticated) return auth.isDeveloper ? '/dashboard' : '/client/dashboard'
+  // SNS Service の入口から来た人だけ、ログインのあとの行き先を覚えておく。
+  // 覚えるのは決まった 1 つ（next=sns-service）だけで、好きな URL には飛ばさない。
+  if (to.meta.auth && !auth.isAuthenticated) {
+    return to.path === '/sns-service' ? { path: '/login', query: { next: 'sns-service' } } : '/login'
+  }
+  if (to.meta.guest && auth.isAuthenticated) {
+    if (to.path === '/login' && to.query.next === 'sns-service') return '/sns-service'
+    return auth.isDeveloper ? '/dashboard' : '/client/dashboard'
+  }
   if (to.meta.role === 'developer' && auth.isAuthenticated && !auth.isDeveloper) return '/client/dashboard'
   if (to.meta.role === 'client' && auth.isAuthenticated && !auth.isClient) return '/dashboard'
 })

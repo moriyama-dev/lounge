@@ -108,6 +108,14 @@ export default {
     snsService: "SNS Service",
     snsServiceFailed: "SNS Service を開けませんでした。少し時間をおいて、もう一度お試しください。",
   },
+  snsLaunch: {
+    opening: "SNS Service を開いています…",
+    failed: "SNS Service を開けませんでした。少し時間をおいて、もう一度お試しください。",
+    unavailable: "この環境では SNS Service を利用できません。",
+    viewOnly: "「この顧客として見る」の間は、SNS Service を開けません。",
+    retry: "もう一度試す",
+    back: "Lounge に戻る",
+  },
   notif: {
     title: "お知らせ",
     markAllRead: "すべて既読にする",
@@ -804,6 +812,7 @@ export default {
   login: {
     forgot: "パスワードを忘れた（管理者用）",
     subtitle: "アカウントにログイン",
+    snsServiceNext: "ログインすると、そのまま SNS Service が開きます。",
     email: "メールアドレス",
     password: "パスワード",
     signIn: "ログイン",

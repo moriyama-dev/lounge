@@ -109,6 +109,14 @@ export default {
     snsService: "SNS Service",
     snsServiceFailed: "SNS Service could not be opened. Please try again in a moment.",
   },
+  snsLaunch: {
+    opening: "Opening SNS Service…",
+    failed: "SNS Service could not be opened. Please try again in a moment.",
+    unavailable: "SNS Service is not available in this environment.",
+    viewOnly: "SNS Service cannot be opened while you are viewing as a client.",
+    retry: "Try again",
+    back: "Back to Lounge",
+  },
   notif: {
     title: "Notifications",
     markAllRead: "Mark all read",
@@ -805,6 +813,7 @@ export default {
   login: {
     forgot: "Forgot password (admin)",
     subtitle: "Sign in to your account",
+    snsServiceNext: "After you sign in, SNS Service will open automatically.",
     email: "Email",
     password: "Password",
     signIn: "Sign in",

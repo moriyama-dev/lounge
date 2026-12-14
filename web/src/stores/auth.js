@@ -34,7 +34,9 @@ export const useAuthStore = defineStore("auth", {
       this.token = data.token
       localStorage.setItem("token", this.token)
       this.user = data.user?.data || data.user
-      if (!this.user) await this.fetchUser()
+      // ログインの応答には「本人にだけ返す項目」（sns_service など）が入らない。
+      // 取り直さないと、再読み込みするまでメニューに「SNS Service」が出ない。
+      if (!this.user || this.user.sns_service === undefined) await this.fetchUser()
     },
     // この顧客として見る（閲覧専用）。developer のログインはそのまま残る。
     async startViewAs(client) {
