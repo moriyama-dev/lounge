@@ -14,10 +14,11 @@
         <router-link v-for="l in primaryLinks" :key="l.to" :to="l.to" active-class="text-indigo-600 font-medium"
           class="text-sm text-gray-600 hover:text-indigo-600 transition whitespace-nowrap">{{ l.icon }}{{ t(l.key) }}</router-link>
         <!-- まれに使うものは「その他」にまとめる（項目を減らす・右側のベルや言語の切り替えと重ならないように） -->
-        <div v-if="hasMore" class="relative" ref="moreRef">
+        <!-- 外枠を flex にし、▾ は行の高さに影響しない小さな字にして、ほかの項目と文字の高さをそろえる -->
+        <div v-if="hasMore" class="relative flex items-center" ref="moreRef">
           <button type="button" @click="showMore = !showMore" :aria-expanded="showMore" aria-haspopup="true"
-            class="text-sm hover:text-indigo-600 transition whitespace-nowrap cursor-pointer focus:outline-none"
-            :class="moreActive ? 'text-indigo-600 font-medium' : 'text-gray-600'">{{ t("nav.more") }} ▾</button>
+            class="inline-flex items-center gap-1 text-sm hover:text-indigo-600 transition whitespace-nowrap cursor-pointer focus:outline-none"
+            :class="moreActive ? 'text-indigo-600 font-medium' : 'text-gray-600'"><span>{{ t("nav.more") }}</span><span aria-hidden="true" class="text-[10px] leading-none">▾</span></button>
           <div v-if="showMore"
             class="absolute left-0 top-8 min-w-[11rem] bg-white rounded-xl shadow-lg border z-50 py-1 flex flex-col">
             <router-link v-for="l in moreLinks" :key="l.to" :to="l.to" @click="showMore = false"
