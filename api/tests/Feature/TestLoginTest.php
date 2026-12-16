@@ -72,6 +72,38 @@ class TestLoginTest extends TestCase
             ->assertJsonPath('data.0.id', $this->tester->id);
     }
 
+    public function test_real_customers_are_listed_apart_for_read_only_viewing(): void
+    {
+        $stopped = User::factory()->client()->create(['deactivated_at' => now()]);
+
+        $ids = $this->as($this->developerToken())->getJson('/test-accounts')
+            ->assertOk()
+            ->assertJsonCount(1, 'customers')
+            ->assertJsonPath('customers.0.id', $this->customer->id)
+            ->json('customers.*.id');
+
+        // 確認用アカウント・利用を止めた人・developer は入らない。
+        $this->assertNotContains($this->tester->id, $ids);
+        $this->assertNotContains($stopped->id, $ids);
+        $this->assertNotContains($this->developer->id, $ids);
+
+        // 一覧に出ても、確認用のログイン（操作できる）の対象にはならない。見るのは閲覧専用だけ。
+        $token = $this->developerToken();
+        $this->as($token)->postJson("/test-accounts/{$this->customer->id}/ticket")->assertNotFound();
+        $viewAs = $this->as($token)->postJson("/clients/{$this->customer->id}/view-as")->assertCreated()->json('token');
+        $this->as($viewAs)->postJson('/requests', [])->assertForbidden()->assertJsonPath('view_as', true);
+    }
+
+    public function test_customers_are_listed_on_the_demo_too_while_test_login_stays_off(): void
+    {
+        config(['demo.enabled' => true]);
+
+        $this->as($this->developerToken())->getJson('/test-accounts')
+            ->assertOk()
+            ->assertJsonCount(0, 'data')
+            ->assertJsonCount(2, 'customers');
+    }
+
     public function test_clients_cannot_list_or_issue(): void
     {
         $token = $this->customer->createToken('api-token')->plainTextToken;

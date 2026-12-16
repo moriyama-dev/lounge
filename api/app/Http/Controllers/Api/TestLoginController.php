@@ -11,15 +11,26 @@ use Illuminate\Http\Request;
 /** 確認用アカウントでのログイン（App\Services\TestLogin）。 */
 class TestLoginController extends Controller
 {
-    /** developer の「設定」の画面に出すボタンの一覧。 */
+    /**
+     * developer の「設定」の画面に出すボタンの一覧。
+     * data は確認用アカウント（本人と同じように操作できるログイン）。
+     * customers は本物の顧客（利用中の client）。こちらは確認用のログインの対象にせず、
+     * 画面は「この顧客として見る」（閲覧専用。App\Services\ViewAs）で開く。
+     */
     public function index()
     {
+        $row = fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email];
+
+        $customers = User::where('role', 'client')
+            ->active()
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get()
+            ->reject(fn (User $u) => TestLogin::isTestAccount($u));
+
         return response()->json([
-            'data' => TestLogin::accounts()->map(fn (User $u) => [
-                'id' => $u->id,
-                'name' => $u->name,
-                'email' => $u->email,
-            ])->values(),
+            'data' => TestLogin::accounts()->map($row)->values(),
+            'customers' => $customers->map($row)->values(),
         ]);
     }
 

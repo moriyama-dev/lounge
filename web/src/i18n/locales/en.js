@@ -652,6 +652,8 @@ export default {
     failedBody: "This link has expired or has already been used. Press the button again on the admin Settings page.",
     endedTitle: "The test account sign-in has ended",
     endedBody: "You can close this tab. You're still signed in as admin.",
+    customersTitle: "View a real client's screen (read-only)",
+    customersLead: "See exactly what the client sees, in this tab. It's view-only: you can't change anything, nothing is marked as read, and the client gets no notifications. It lasts up to 2 hours; press \"Back to my view\" at the bottom to return.",
     closeTab: "Close this tab",
     noPush: "Notifications can't be turned on in a test account tab (it would take over this browser's admin notifications).",
   },
