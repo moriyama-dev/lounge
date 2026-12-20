@@ -1244,7 +1244,7 @@ export default {
   },
   requests: {
     title: "ご依頼",
-    leadClient: "やってほしいことを好きなだけ積んでください。上から順に1件ずつ対応します。順番はいつでも入れ替えられます。",
+    leadClient: "やってほしいことを好きなだけ積んでください。上から順に対応します。順番はいつでも入れ替えられます。",
     leadDeveloper: "顧客ごとの依頼キューです。同時進行数の枠内で、順番待ちの先頭から着手します。",
     company: "会社",
     new: "新しい依頼",
@@ -1288,7 +1288,7 @@ export default {
     moveTop: "先頭へ",
     reorderHint: "ドラッグか矢印で並べ替えられます。一番上から順に着手します。",
     reorderFailed: "並べ替えに失敗しました",
-    slots: "同時進行 {active} / {limit} 件",
+    slots: "作業中 {active} 件",
     turnaroundHours: "納期の目安：着手から {n} 時間",
     turnaroundDays: "納期の目安：着手から {n} 営業日",
     weekdaysOnly: "対応は平日のみです（土日は納期に数えません）。",

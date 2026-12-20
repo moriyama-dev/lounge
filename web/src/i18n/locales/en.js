@@ -1245,7 +1245,7 @@ export default {
   },
   requests: {
     title: "Requests",
-    leadClient: "Add as many requests as you like. We work through them one at a time from the top, and you can reorder them whenever you want.",
+    leadClient: "Add as many requests as you like. We work through them from the top, and you can reorder them whenever you want.",
     leadDeveloper: "Each client's request queue. Start from the top of the queue, within the company's active limit.",
     company: "Company",
     new: "New request",
@@ -1289,7 +1289,7 @@ export default {
     moveTop: "To top",
     reorderHint: "Drag or use the arrows to reorder. We always start from the top.",
     reorderFailed: "Could not reorder",
-    slots: "{active} / {limit} active",
+    slots: "{active} in progress",
     turnaroundHours: "Turnaround: {n} hours from start",
     turnaroundDays: "Turnaround: {n} business days from start",
     weekdaysOnly: "We work on weekdays only (weekends don't count toward turnaround).",

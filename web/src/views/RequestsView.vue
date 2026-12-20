@@ -50,7 +50,7 @@
       <section class="bg-white rounded-2xl shadow p-5 mb-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-gray-600">
-            <span class="font-medium text-ink">{{ t('requests.slots', { active: queue.active, limit: queue.active_limit }) }}</span>
+            <span class="font-medium text-ink">{{ t('requests.slots', { active: queue.active }) }}</span>
             <span>{{ turnaroundText(t, queue.turnaround_hours) }}</span>
             <span v-if="queue.monthly_hours != null">{{ t('requests.monthlyUsage', { used: hours(queue.minutes_this_month), limit: queue.monthly_hours }) }}</span>
             <span v-else-if="queue.minutes_this_month">{{ t('requests.monthlyUsageNoLimit', { used: hours(queue.minutes_this_month) }) }}</span>
