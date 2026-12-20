@@ -159,6 +159,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('messages', fn (Request $request) => Limit::perMinute(30)
             ->by('messages:'.$this->actorKey($request)));
 
+        // メッセージのリアクション（👍 ✅ 👀）。通知は飛ばないが、押すたびに行ができるので上限だけ置く。
+        RateLimiter::for('message-reactions', fn (Request $request) => Limit::perMinute(60)
+            ->by('message-reactions:'.$this->actorKey($request)));
+
         // 請求書の作成・送付・入金の記録（developer だけ）。送付・入金ごとに顧客全員へスマホ通知が飛ぶ。
         // デモでは developer のアカウントが公開されているので、通知の連打と行の量産の天井。
         RateLimiter::for('invoice-writes', fn (Request $request) => Limit::perMinute(20)
