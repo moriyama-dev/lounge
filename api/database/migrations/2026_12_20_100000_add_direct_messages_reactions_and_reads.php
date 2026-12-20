@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /*
@@ -50,7 +51,7 @@ return new class extends Migration
         Schema::dropIfExists('message_reads');
         Schema::dropIfExists('message_reactions');
         // 1 対 1 のメッセージは project_id が空なので、戻す前に消す（NOT NULL に戻せないため）。
-        \Illuminate\Support\Facades\DB::table('messages')->whereNull('project_id')->delete();
+        DB::table('messages')->whereNull('project_id')->delete();
         Schema::table('messages', function (Blueprint $table) {
             $table->dropIndex(['dm_user_id', 'id']);
             $table->dropConstrainedForeignId('dm_user_id');

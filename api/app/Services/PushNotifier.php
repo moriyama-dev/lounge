@@ -31,6 +31,8 @@ class PushNotifier
     /** お知らせの種類 → 利用者がオン・オフする分類（User::NOTIFICATION_CATEGORIES）。 */
     public const CATEGORY_OF = [
         'message_received' => 'message',
+        // 「なんでも相談」（顧客 1 人と developer の 1 対 1。§31）
+        'dm_received' => 'message',
         'task_pending_review' => 'task',
         'task_approved' => 'task',
         'task_rejected' => 'task',
@@ -164,6 +166,7 @@ class PushNotifier
             // 同じ tag の通知は端末上で置き換わる。メッセージは案件ごとにまとめる。
             'tag' => match ($type) {
                 'message_received' => 'message-'.($data['project_id'] ?? ''),
+                'dm_received' => 'dm-'.($data['dm_user_id'] ?? ''),
                 'call_incoming' => 'call-'.($data['call_id'] ?? ''),
                 default => $type.'-'.($notificationId ?? Str::random(6)),
             },
@@ -182,6 +185,7 @@ class PushNotifier
         return match (true) {
             // メッセージを開く画面は、顧客も開発者も 1 つ（メニューの「メッセージ」）。
             $type === 'message_received' => "/messages?project={$project}",
+            $type === 'dm_received' => '/messages?dm='.($data['dm_user_id'] ?? ''),
             $type === 'task_pending_review' => $isClient
                 ? '/client/tasks/'.($data['task_id'] ?? '')
                 : "/projects/{$project}",
@@ -206,7 +210,7 @@ class PushNotifier
     {
         return match ($type) {
             'call_incoming' => ['TTL' => 60, 'urgency' => 'high'],
-            'message_received' => ['TTL' => 86400, 'urgency' => 'high'],
+            'message_received', 'dm_received' => ['TTL' => 86400, 'urgency' => 'high'],
             default => ['TTL' => 86400, 'urgency' => 'normal'],
         };
     }

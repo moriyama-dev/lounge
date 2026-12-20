@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Attachment;
 use App\Models\CallSignal;
 use App\Models\PasskeyLink;
 use App\Models\Subscription;
@@ -28,6 +29,12 @@ if (config('app.demo_mode')) {
     Schedule::call(function () {
         Artisan::call('db:seed', ['--class' => DemoSeeder::class, '--force' => true]);
     })->dailyAt('04:00')->name('demo-reset')->withoutOverlapping();
+
+    // デモの添付ファイル（誰でも送れる公開アカウント）は 1 時間で消す。
+    // 不快な画像を上げられても、次に来た人（採用担当者など）に長く見えないように（§31）。
+    Schedule::call(function () {
+        Attachment::where('created_at', '<', now()->subHour())->get()->each->delete();
+    })->everyTenMinutes()->name('demo-prune-attachments')->withoutOverlapping();
 }
 
 // 通話のシグナル（SDP / ICE 候補）は接続が確立した時点で用済み。CallController も

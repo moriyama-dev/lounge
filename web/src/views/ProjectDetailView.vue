@@ -144,65 +144,12 @@
       </div>
     </div>
 
-    <!-- Messages (threaded) -->
+    <!-- Messages：メニューの「メッセージ」と同じ部品（§31） -->
     <div v-if="activeTab === 'Messages'" class="flex flex-col">
       <p class="text-xs text-gray-400 mb-3">{{ t("messages.sameAsMenu") }}</p>
-      <div class="space-y-4 mb-6">
-        <div v-if="messages.length === 0" class="text-gray-400 text-sm py-8 text-center">
-          {{ t("messages.empty") }}
-        </div>
-
-        <div v-for="msg in messages" :key="msg.id" class="bg-white rounded-xl shadow px-4 py-3">
-          <!-- Top-level comment -->
-          <div class="flex justify-between items-start">
-            <div class="flex items-center gap-2">
-              <div class="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 text-xs font-bold">
-                {{ initials(msg.user?.name) }}
-              </div>
-              <span class="font-medium text-gray-800 text-sm">{{ personName(msg.user, t) }}</span>
-            </div>
-            <span class="text-xs text-gray-400">{{ formatDate(msg.created_at) }}</span>
-          </div>
-          <div class="mt-2 text-gray-700 text-sm whitespace-pre-wrap pl-10">{{ msg.body }}</div>
-          <div class="pl-10 mt-1">
-            <button @click="toggleReply(msg.id)" class="text-xs text-indigo-500 hover:text-indigo-700">{{ t("messages.reply") }}</button>
-          </div>
-
-          <!-- Replies -->
-          <div v-if="msg.replies && msg.replies.length" class="pl-10 mt-3 space-y-3 border-l-2 border-gray-100 ml-4">
-            <div v-for="r in msg.replies" :key="r.id" class="pl-4">
-              <div class="flex justify-between items-start">
-                <div class="flex items-center gap-2">
-                  <div class="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 text-[10px] font-bold">
-                    {{ initials(r.user?.name) }}
-                  </div>
-                  <span class="font-medium text-gray-700 text-xs">{{ personName(r.user, t) }}</span>
-                </div>
-                <span class="text-xs text-gray-400">{{ formatDate(r.created_at) }}</span>
-              </div>
-              <div class="mt-1 text-gray-600 text-sm whitespace-pre-wrap pl-8">{{ r.body }}</div>
-              <div class="pl-8 mt-1">
-                <button @click="toggleReply(msg.id)" class="text-xs text-indigo-400 hover:text-indigo-600">{{ t("messages.reply") }}</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Reply input -->
-          <div v-if="replyingTo === msg.id" class="pl-10 mt-3 flex gap-2">
-            <input v-model="replyBody" :placeholder="t('messages.replyTo', { name: msg.user?.name })" @keyup.enter="sendReply(msg.id)"
-              class="flex-1 border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-            <button @click="sendReply(msg.id)"
-              class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-sm hover:bg-indigo-700">{{ t("messages.reply") }}</button>
-            <button @click="cancelReply" class="px-3 py-1.5 border rounded-lg text-sm text-gray-500">{{ t("common.cancel") }}</button>
-          </div>
-        </div>
+      <div class="bg-white rounded-xl shadow overflow-hidden flex flex-col h-[70vh] min-h-[24rem]">
+        <MessageChannel :channel="messageChannel" />
       </div>
-
-      <form @submit.prevent="sendMessage" class="flex gap-2 sticky bottom-4">
-        <input v-model="newMessage" :placeholder="t('messages.typePlaceholder')"
-          class="flex-1 border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-        <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700">{{ t("messages.send") }}</button>
-      </form>
     </div>
 
     <!-- Calls -->
@@ -248,6 +195,7 @@ import { useAuthStore } from '../stores/auth'
 import StatusBadge from '../components/StatusBadge.vue'
 import TaskCard from '../components/TaskCard.vue'
 import CallsPanel from '../components/CallsPanel.vue'
+import MessageChannel from '../components/messages/MessageChannel.vue'
 import TaskProgressChart from '../components/TaskProgressChart.vue'
 import RequestBadge from '../components/RequestBadge.vue'
 import { formatMoney, formatTotals } from '../services/money'
@@ -275,24 +223,11 @@ const allBoards = ref([])
 const showLinkBoard = ref(false)
 const creatingBoard = ref(false)
 const boardError = ref('')
-const newMessage = ref('')
-const replyingTo = ref(null)
-const replyBody = ref('')
 
 function tabClass(tab) {
   return tab === activeTab.value
     ? 'pb-2 px-1 font-medium border-b-2 border-indigo-600 text-indigo-600'
     : 'pb-2 px-1 font-medium text-gray-500 hover:text-gray-700'
-}
-
-function formatDate(d) {
-  if (!d) return ''
-  return new Date(d).toLocaleString(activeDateLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
-
-function initials(name) {
-  if (!name) return '?'
-  return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
 }
 
 const summaryRows = computed(() => [
@@ -382,7 +317,8 @@ onMounted(async () => {
   const [pRes, tRes, mRes, iRes] = await Promise.all([
     api.get(`/projects/${id}`),
     api.get(`/projects/${id}/tasks`),
-    api.get(`/projects/${id}/messages`),
+    // 概要の件数だけ。読んだことにはしない（?peek=1）。
+    api.get(`/projects/${id}/messages`, { params: { peek: 1 } }),
     api.get(`/projects/${id}/invoices`).catch(() => ({ data: [] })),
   ])
   project.value = pRes.data?.data || pRes.data
@@ -395,33 +331,12 @@ onMounted(async () => {
     .catch(() => { requests.value = [] })
 })
 
-async function reloadMessages() {
-  const res = await api.get(`/projects/${id}/messages`)
-  messages.value = res.data?.data || res.data || []
-}
-
-async function sendMessage() {
-  if (!newMessage.value.trim()) return
-  await api.post(`/projects/${id}/messages`, { body: newMessage.value })
-  newMessage.value = ''
-  await reloadMessages()
-}
-
-function toggleReply(msgId) {
-  replyingTo.value = replyingTo.value === msgId ? null : msgId
-  replyBody.value = ''
-}
-
-function cancelReply() {
-  replyingTo.value = null
-  replyBody.value = ''
-}
-
-async function sendReply(parentId) {
-  if (!replyBody.value.trim()) return
-  await api.post(`/projects/${id}/messages`, { body: replyBody.value, parent_id: parentId })
-  replyBody.value = ''
-  replyingTo.value = null
-  await reloadMessages()
-}
+const messageChannel = computed(() => ({
+  kind: 'project',
+  id: Number(id),
+  key: `project:${id}`,
+  title: project.value?.title || '',
+  subtitle: project.value?.company?.name || '',
+  company_id: project.value?.company_id,
+}))
 </script>

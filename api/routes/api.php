@@ -188,6 +188,18 @@ Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
     });
 
     // Projects (index is scoped per role inside the controller)
+    /*
+     * メッセージ（§31）。左の一覧と、「なんでも相談」（顧客 1 人と developer の 1 対 1）。
+     * {user} は相談の相手の顧客。見られるかどうかは MessageChannel が決める（顧客は自分の分だけ。それ以外は 404）。
+     */
+    Route::get('/conversations', [MessageController::class, 'conversations']);
+    Route::get('/dm/{user}/messages', [MessageController::class, 'dmIndex']);
+    Route::post('/dm/{user}/messages', [MessageController::class, 'dmStore'])->middleware('throttle:messages');
+    Route::patch('/messages/{message}', [MessageController::class, 'update'])->middleware('throttle:messages');
+    Route::post('/messages/{message}/reactions', [MessageController::class, 'react'])->middleware('throttle:message-reactions');
+    Route::post('/messages/{message}/move', [MessageController::class, 'move'])->middleware(['role:developer', 'throttle:messages']);
+    Route::get('/attachments/{attachment}', [MessageController::class, 'attachment']);
+
     Route::get('/projects', [ProjectController::class, 'index']);
     Route::post('/projects', [ProjectController::class, 'store']);
 

@@ -2,9 +2,12 @@
 
 namespace Database\Seeders;
 
+use App\Models\Attachment;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\Message;
+use App\Models\MessageReaction;
+use App\Models\MessageRead;
 use App\Models\Project;
 use App\Models\Referral;
 use App\Models\Subscription;
@@ -15,6 +18,7 @@ use App\Models\WorkRequest;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * 採用担当・見学者向けの公開デモアカウントとサンプルデータを投入する。
@@ -113,7 +117,14 @@ class DemoSeeder extends Seeder
 
             // デモ用プロジェクト配下は毎回作り直す（冪等）
             $project->tasks()->delete();
+            // 添付は行とファイルの両方を消す（デモは誰でも送れるので、毎日空にする。§31）。
+            // ここは DEMO_MODE のときだけ走る（run の先頭のガード）。デモの DB にはデモのデータしか無い。
+            Attachment::query()->get()->each->delete();
+            Storage::disk(Attachment::DISK)->deleteDirectory('attachments');
+            MessageReaction::query()->delete();
+            MessageRead::whereIn('user_id', [$developer->id, $client->id])->delete();
             $project->messages()->delete();
+            Message::where('dm_user_id', $client->id)->delete();
             foreach ($project->invoices as $inv) {
                 $inv->items()->delete();
             }
@@ -220,6 +231,20 @@ class DemoSeeder extends Seeder
                 'user_id' => $developer->id,
                 'body' => 'Sure, I\'ll adjust the hero and push an update to staging shortly.',
             ]);
+
+            // 「なんでも相談」（顧客と developer の 1 対 1）。案件と関係ない気軽な相談の例。
+            $ask = Message::create([
+                'dm_user_id' => $client->id,
+                'user_id' => $client->id,
+                'body' => 'Quick question — our office moves next month. Where do I update the address on the website?',
+            ]);
+            MessageReaction::create(['message_id' => $ask->id, 'user_id' => $developer->id, 'emoji' => 'eyes']);
+            $answer = Message::create([
+                'dm_user_id' => $client->id,
+                'user_id' => $developer->id,
+                'body' => "Good question! I can update it for you — just send me the new address and the move date here.\nA screenshot of anything you'd like changed works too.",
+            ]);
+            MessageReaction::create(['message_id' => $answer->id, 'user_id' => $client->id, 'emoji' => 'thumbsup']);
 
             // クライアントのお知らせ（ベルに未読が出るように）
             $client->notifications()->delete();

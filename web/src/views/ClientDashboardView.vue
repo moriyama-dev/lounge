@@ -76,18 +76,24 @@
 
     <!-- Recent Messages -->
     <div class="bg-white rounded-xl shadow p-6">
-      <h2 class="text-lg font-semibold text-gray-700 mb-4">{{ t("clientDashboard.recentMessages") }}</h2>
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <h2 class="text-lg font-semibold text-gray-700">{{ t("clientDashboard.recentMessages") }}</h2>
+        <!-- 気軽に相談できる入口（§31）。メッセージの画面は「なんでも相談」が開いた状態で始まる。 -->
+        <router-link to="/messages" class="shrink-0 text-sm bg-indigo-600 text-white rounded-lg px-3 py-1.5 hover:bg-indigo-700">💬 {{ t("clientDashboard.askAnything") }}</router-link>
+      </div>
       <div v-if="recentMessages.length === 0" class="text-gray-400 text-sm">{{ t("clientDashboard.noMessages") }}</div>
-      <router-link v-for="msg in recentMessages" :key="msg.id" :to="`/messages?project=${msg.projectId}`"
+      <router-link v-for="c in recentMessages" :key="c.key" :to="c.kind === 'dm' ? `/messages?dm=${c.id}` : `/messages?project=${c.id}`"
         class="block py-3 border-b last:border-0 hover:bg-gray-50">
-        <div class="flex justify-between text-sm">
-          <div>
-            <span class="font-medium">{{ personName(msg.user, t) }}</span>
-            <span class="text-gray-400 text-xs ml-2">{{ msg.projectName }}</span>
+        <div class="flex justify-between gap-3 text-sm">
+          <div class="min-w-0 truncate">
+            <span :class="c.unread ? 'font-bold' : 'font-medium'">{{ c.kind === 'dm' ? '💬 ' + t("messages.dmTitle") : '# ' + c.title }}</span>
+            <span v-if="c.unread" class="ml-2 text-[11px] font-bold text-white bg-red-600 rounded-full px-1.5">{{ c.unread }}</span>
           </div>
-          <span class="text-gray-400">{{ formatDate(msg.created_at) }}</span>
+          <span class="text-gray-400 shrink-0">{{ formatDate(c.last.created_at) }}</span>
         </div>
-        <div class="text-gray-700 text-sm mt-1">{{ msg.body }}</div>
+        <div class="text-gray-700 text-sm mt-1 truncate">
+          {{ c.last.kind === 'moved' ? t("messages.movedShort") : (c.last.mine ? t("messages.you") : c.last.user_name) + ': ' + c.last.excerpt }}
+        </div>
       </router-link>
     </div>
 
@@ -101,7 +107,6 @@ import InstallAppCard from "../components/InstallAppCard.vue"
 import { ref, computed, onMounted } from "vue"
 import { useI18n } from "vue-i18n"
 import api from "../api"
-import { personName } from "../services/people"
 import { activeDateLocale } from "../i18n"
 
 const { t, te } = useI18n()
@@ -185,27 +190,23 @@ onMounted(async () => {
     const projs = projRes.data?.data || projRes.data || []
     projects.value = projs
 
-    const allMsgs = []
-
     for (const p of projs) {
       try {
-        const [tRes, mRes] = await Promise.all([
-          api.get(`/projects/${p.id}/tasks`),
-          api.get(`/projects/${p.id}/messages`).catch(() => ({ data: [] })),
-        ])
+        const tRes = await api.get(`/projects/${p.id}/tasks`)
         const tasks = tRes.data?.data || tRes.data || []
         tasks.forEach(t => {
           const item = { ...t, projectName: p.title }
           allTasks.value.push(item)
           if (t.status === "pending_review") pendingTasks.value.push(item)
         })
-        const msgs = mRes.data?.data || mRes.data || []
-        msgs.forEach(m => allMsgs.push({ ...m, projectName: p.title, projectId: p.id }))
       } catch {}
     }
 
-    recentMessages.value = allMsgs
-      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    // 最近のメッセージ：「なんでも相談」とプロジェクトの、最後のやり取り（読んだことにはしない）。
+    const convRes = await api.get("/conversations").catch(() => ({ data: { data: [] } }))
+    recentMessages.value = (convRes.data?.data || [])
+      .filter(c => c.last)
+      .sort((a, b) => new Date(b.last.created_at) - new Date(a.last.created_at))
       .slice(0, 5)
   } catch {}
 })

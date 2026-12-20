@@ -9,6 +9,10 @@ return [
         'title' => 'Message from :sender_name',
         'body' => '[:project_title] :excerpt',
     ],
+    'dm_received' => [
+        'title' => 'Message from :sender_name',
+        'body' => '[Direct] :excerpt',
+    ],
     'task_pending_review' => [
         'title' => 'Review requested',
         'body' => '":task_title" is waiting for your review',

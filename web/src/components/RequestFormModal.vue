@@ -92,6 +92,8 @@ const props = defineProps({
   projectId: { type: [Number, String], default: null },
   // 一覧の1行入力から「詳しく書く」で開いたとき、打ちかけの件名を引き継ぐ。
   presetTitle: { type: String, default: '' },
+  // メッセージから「依頼にする」で開いたとき、そのメッセージの本文を説明に入れる。
+  presetDescription: { type: String, default: '' },
 })
 const emit = defineEmits(['close', 'saved'])
 const { t } = useI18n()
@@ -105,7 +107,7 @@ const src = props.initial || {}
 const form = ref({
   company_id: Number(src.company_id || props.companyId || props.companies[0]?.id || 0) || null,
   title: src.title || props.presetTitle.trim(),
-  description: src.description || '',
+  description: src.description || props.presetDescription,
   category: src.category || 'change',
   priority: src.priority || 'normal',
   project_id: Number(src.project_id || props.projectId || 0) || null,

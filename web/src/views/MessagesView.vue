@@ -2,230 +2,175 @@
   <div class="max-w-6xl mx-auto px-4 py-8">
     <h1 class="text-2xl font-bold text-gray-800 mb-6">{{ t("messages.title") }}</h1>
 
-    <!-- スマホの幅では、プロジェクトの一覧とやり取りを 1 つずつ見せる（横に並べると入力欄が狭すぎる）。 -->
-    <div class="flex gap-4 h-[calc(100dvh-12rem)]">
-      <!-- Project list -->
-      <div class="w-full md:w-64 shrink-0 bg-white rounded-xl shadow overflow-y-auto"
+    <!-- スマホの幅では、一覧とやり取りを 1 つずつ見せる（横に並べると入力欄が狭すぎる）。 -->
+    <div class="flex gap-4 h-[calc(100dvh-12rem)] min-h-[28rem]">
+      <!-- 一覧：なんでも相談 ＋ プロジェクト -->
+      <nav class="w-full md:w-72 shrink-0 bg-white rounded-xl shadow overflow-y-auto"
         :class="selected ? 'hidden md:block' : 'block'">
-        <div v-if="projects.length === 0" class="text-gray-400 text-sm p-4 text-center">{{ t("messages.noProjects") }}</div>
-        <button
-          v-for="p in projects"
-          :key="p.id"
-          @click="selectProject(p)"
-          class="w-full text-left px-4 py-3 border-b last:border-b-0 hover:bg-gray-50 transition"
-          :class="selected?.id === p.id ? 'bg-indigo-50 border-l-4 border-l-indigo-500' : ''"
-        >
-          <div class="font-medium text-sm text-gray-800 truncate">{{ p.title || p.name }}</div>
-          <div class="text-xs text-gray-400 truncate mt-0.5">{{ p.company?.name }}</div>
-        </button>
-      </div>
+        <div v-if="loadingList" class="text-gray-400 text-sm p-4 text-center">…</div>
+        <template v-else>
+          <div class="px-4 pt-4 pb-1 text-[11px] font-semibold tracking-wide text-gray-400 uppercase">{{ t("messages.dmSection") }}</div>
+          <button v-for="c in dms" :key="c.key" type="button" @click="select(c)"
+            class="w-full text-left px-4 py-2.5 flex items-start gap-3 hover:bg-gray-50 transition cursor-pointer"
+            :class="selected?.key === c.key ? 'bg-indigo-50 border-l-4 border-l-indigo-500' : 'border-l-4 border-l-transparent'">
+            <span class="text-lg leading-6 shrink-0">💬</span>
+            <span class="min-w-0 flex-1">
+              <span class="flex items-center gap-2">
+                <span class="text-sm truncate" :class="c.unread ? 'font-bold text-gray-900' : 'font-medium text-gray-800'">{{ dmTitle(c) }}</span>
+                <span v-if="c.unread" class="ml-auto shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center">{{ c.unread }}</span>
+              </span>
+              <span class="block text-xs text-gray-400 truncate mt-0.5">{{ lastLine(c) || dmSubtitle(c) }}</span>
+            </span>
+          </button>
+          <div v-if="isDeveloper && dms.length === 0" class="px-4 py-2 text-xs text-gray-400">{{ t("messages.noClients") }}</div>
 
-      <!-- Message thread -->
-      <div class="flex-1 min-w-0 flex-col bg-white rounded-xl shadow overflow-hidden"
+          <div class="px-4 pt-5 pb-1 text-[11px] font-semibold tracking-wide text-gray-400 uppercase">{{ t("messages.projectSection") }}</div>
+          <button v-for="p in projects" :key="p.key" type="button" @click="select(p)"
+            class="w-full text-left px-4 py-2.5 flex items-start gap-3 hover:bg-gray-50 transition cursor-pointer"
+            :class="selected?.key === p.key ? 'bg-indigo-50 border-l-4 border-l-indigo-500' : 'border-l-4 border-l-transparent'">
+            <span class="text-gray-400 leading-6 shrink-0 w-5 text-center">#</span>
+            <span class="min-w-0 flex-1">
+              <span class="flex items-center gap-2">
+                <span class="text-sm truncate" :class="p.unread ? 'font-bold text-gray-900' : 'font-medium text-gray-800'">{{ p.title }}</span>
+                <span v-if="p.unread" class="ml-auto shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center">{{ p.unread }}</span>
+              </span>
+              <span class="block text-xs text-gray-400 truncate mt-0.5">{{ lastLine(p) || p.subtitle }}</span>
+            </span>
+          </button>
+          <div v-if="projects.length === 0" class="px-4 py-2 pb-4 text-xs text-gray-400">{{ t("messages.noProjects") }}</div>
+        </template>
+      </nav>
+
+      <!-- やり取り -->
+      <section class="flex-1 min-w-0 flex-col bg-white rounded-xl shadow overflow-hidden"
         :class="selected ? 'flex' : 'hidden md:flex'">
         <div v-if="!selected" class="flex-1 flex items-center justify-center text-gray-400">
           <div class="text-center">
             <div class="text-4xl mb-2">💬</div>
-            <p class="text-sm">{{ t("messages.selectProject") }}</p>
+            <p class="text-sm">{{ t("messages.selectConversation") }}</p>
           </div>
         </div>
 
         <template v-else>
           <div class="px-4 md:px-5 py-3 border-b flex items-center gap-3">
-            <button v-if="projects.length > 1" type="button" @click="backToList"
+            <button v-if="channels.length > 1" type="button" @click="backToList"
               class="md:hidden shrink-0 text-sm text-indigo-600 hover:text-indigo-800 cursor-pointer">← {{ t("messages.backToList") }}</button>
             <div class="min-w-0">
-              <div class="font-semibold text-gray-800 truncate">{{ selected.title || selected.name }}</div>
-              <div class="text-xs text-gray-400 truncate">{{ selected.company?.name }}</div>
+              <div class="font-semibold text-gray-800 truncate">
+                <span v-if="selected.kind === 'dm'">💬 </span><span v-else class="text-gray-400"># </span>{{ selected.kind === 'dm' ? dmTitle(selected) : selected.title }}
+              </div>
+              <div class="text-xs text-gray-400 truncate">{{ selected.kind === 'dm' ? dmSubtitle(selected) : selected.subtitle }}</div>
             </div>
           </div>
-
-          <div ref="threadEl" class="flex-1 overflow-y-auto p-3 md:p-5 space-y-4">
-            <div v-if="messages.length === 0" class="text-center text-gray-400 text-sm py-8">
-              {{ t("messages.empty") }}
-            </div>
-
-            <div v-for="msg in messages" :key="msg.id" class="rounded-xl border px-4 py-3">
-              <!-- Top-level message -->
-              <div class="flex justify-between items-start">
-                <div class="flex items-center gap-2">
-                  <div class="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 text-xs font-bold">
-                    {{ initials(msg.user?.name) }}
-                  </div>
-                  <span class="font-medium text-gray-800 text-sm">{{ personName(msg.user, t) }}</span>
-                </div>
-                <span class="text-xs text-gray-400">{{ formatDate(msg.created_at) }}</span>
-              </div>
-              <div class="mt-2 text-gray-700 text-sm whitespace-pre-wrap pl-10">{{ msg.body }}</div>
-              <div class="pl-10 mt-1">
-                <button @click="toggleReply(msg.id, msg.user?.name)" class="text-xs text-indigo-500 hover:text-indigo-700">{{ t("messages.reply") }}</button>
-              </div>
-
-              <div v-if="replyingTo === msg.id" class="pl-10 mt-3 flex gap-2">
-                <input v-model="replyBody" :placeholder="t('messages.replyTo', { name: replyingToUser })" @keyup.enter="sendReply(msg.id)"
-                  class="flex-1 border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" autofocus />
-                <button @click="sendReply(msg.id)" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-sm hover:bg-indigo-700">{{ t("messages.reply") }}</button>
-                <button @click="cancelReply" class="px-3 py-1.5 border rounded-lg text-sm text-gray-500">{{ t("common.cancel") }}</button>
-              </div>
-
-              <!-- First-level replies -->
-              <div v-if="msg.replies?.length" class="pl-10 mt-3 space-y-3 border-l-2 border-gray-100 ml-4">
-                <div v-for="r in msg.replies" :key="r.id" class="pl-4">
-                  <div class="flex justify-between items-start">
-                    <div class="flex items-center gap-2">
-                      <div class="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 text-[10px] font-bold">
-                        {{ initials(r.user?.name) }}
-                      </div>
-                      <span class="font-medium text-gray-700 text-xs">{{ personName(r.user, t) }}</span>
-                    </div>
-                    <span class="text-xs text-gray-400">{{ formatDate(r.created_at) }}</span>
-                  </div>
-                  <div class="mt-1 text-gray-600 text-sm whitespace-pre-wrap pl-8">{{ r.body }}</div>
-                  <div class="pl-8 mt-1">
-                    <button @click="toggleReply(r.id, r.user?.name)" class="text-xs text-indigo-400 hover:text-indigo-600">{{ t("messages.reply") }}</button>
-                  </div>
-
-                  <div v-if="replyingTo === r.id" class="pl-8 mt-2 flex gap-2">
-                    <input v-model="replyBody" :placeholder="t('messages.replyTo', { name: replyingToUser })" @keyup.enter="sendReply(r.id)"
-                      class="flex-1 border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" autofocus />
-                    <button @click="sendReply(r.id)" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-sm hover:bg-indigo-700">{{ t("messages.reply") }}</button>
-                    <button @click="cancelReply" class="px-3 py-1.5 border rounded-lg text-sm text-gray-500">{{ t("common.cancel") }}</button>
-                  </div>
-
-                  <!-- Second-level replies -->
-                  <div v-if="r.replies?.length" class="pl-8 mt-2 space-y-2 border-l-2 border-gray-50 ml-2">
-                    <div v-for="rr in r.replies" :key="rr.id" class="pl-3">
-                      <div class="flex justify-between items-start">
-                        <div class="flex items-center gap-2">
-                          <div class="w-5 h-5 rounded-full bg-gray-50 flex items-center justify-center text-gray-400 text-[9px] font-bold">
-                            {{ initials(rr.user?.name) }}
-                          </div>
-                          <span class="font-medium text-gray-600 text-xs">{{ personName(rr.user, t) }}</span>
-                        </div>
-                        <span class="text-xs text-gray-400">{{ formatDate(rr.created_at) }}</span>
-                      </div>
-                      <div class="mt-1 text-gray-600 text-sm whitespace-pre-wrap pl-7">{{ rr.body }}</div>
-                      <div class="pl-7 mt-1">
-                        <button @click="toggleReply(r.id, r.user?.name)" class="text-xs text-indigo-300 hover:text-indigo-500">{{ t("messages.reply") }}</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="p-3 md:p-4 border-t">
-            <form @submit.prevent="send" class="flex gap-2">
-              <input v-model="body" :placeholder="t('messages.typePlaceholder')"
-                class="flex-1 min-w-0 border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-              <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700">{{ t("messages.send") }}</button>
-            </form>
-          </div>
+          <MessageChannel :channel="selected" :projects="projects" @read="markRead" @posted="loadList" />
         </template>
-      </div>
+      </section>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, watch, onMounted, nextTick } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
-import { personName } from '../services/people'
-import { activeDateLocale } from '../i18n'
+import { useAuthStore } from '../stores/auth'
+import MessageChannel from '../components/messages/MessageChannel.vue'
 
 const { t } = useI18n()
 const route = useRoute()
-const projects = ref([])
-const selected = ref(null)
-const messages = ref([])
-const body = ref('')
-const replyingTo = ref(null)
-const replyingToUser = ref('')
-const replyBody = ref('')
-const threadEl = ref(null)
+const router = useRouter()
+const auth = useAuthStore()
+const isDeveloper = computed(() => auth.isDeveloper)
 
-function formatDate(d) {
-  if (!d) return ''
-  return new Date(d).toLocaleString(activeDateLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
+const channels = ref([])
+const loadingList = ref(true)
+const selectedKey = ref(null)
 
-function initials(name) {
-  if (!name) return '?'
-  return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
-}
-
-onMounted(async () => {
-  const res = await api.get('/projects')
-  projects.value = res.data?.data || res.data || []
-  // 通知から来たとき（/messages?project=ID）はその案件のスレッドを開いておく。
-  const fromLink = projects.value.find(p => String(p.id) === String(route.query.project))
-  if (fromLink) await selectProject(fromLink)
-  // プロジェクトが 1 つだけなら、選ぶ手間を省いてすぐ開く（顧客はたいてい 1 つ）。
-  else if (projects.value.length === 1) await selectProject(projects.value[0])
+const dms = computed(() => {
+  const list = channels.value.filter((c) => c.kind === 'dm')
+  if (!isDeveloper.value) return list
+  // developer：未読があるもの → 最近やり取りしたもの → 名前の順。
+  return [...list].sort((a, b) =>
+    (b.unread > 0) - (a.unread > 0)
+    || new Date(b.last?.created_at || 0) - new Date(a.last?.created_at || 0)
+    || (a.title || '').localeCompare(b.title || ''))
 })
+const projects = computed(() => channels.value.filter((c) => c.kind === 'project'))
+const selected = computed(() => channels.value.find((c) => c.key === selectedKey.value) || null)
 
-// この画面を開いたまま、別のプロジェクトの通知を押したとき。
-watch(() => route.query.project, async (id) => {
-  if (!id || String(selected.value?.id) === String(id)) return
-  const p = projects.value.find(x => String(x.id) === String(id))
-  if (p) await selectProject(p)
-})
-
-// スマホの幅：プロジェクトの一覧に戻る。
-function backToList() {
-  selected.value = null
-  messages.value = []
+function dmTitle(c) {
+  if (!isDeveloper.value) return t('messages.dmTitle')
+  return c.deactivated ? t('common.formerMember', { name: c.title }) : c.title
 }
 
-async function selectProject(p) {
-  selected.value = p
-  messages.value = []
-  replyingTo.value = null
-  body.value = ''
-  await loadMessages()
+function dmSubtitle(c) {
+  if (!isDeveloper.value) return t('messages.dmSubtitleClient')
+  return [c.subtitle, t('messages.dmSubtitleDev')].filter(Boolean).join(' · ')
 }
 
-async function loadMessages() {
-  if (!selected.value) return
-  const res = await api.get(`/projects/${selected.value.id}/messages`)
-  messages.value = res.data?.data || res.data || []
-  await nextTick()
-  if (threadEl.value) threadEl.value.scrollTop = threadEl.value.scrollHeight
+function lastLine(c) {
+  if (!c.last) return ''
+  if (c.last.kind === 'moved') return t('messages.movedShort')
+  const who = c.last.mine ? t('messages.you') : c.last.user_name
+  return `${who}: ${c.last.excerpt}`
 }
 
-async function send() {
-  if (!body.value.trim() || !selected.value) return
-  await api.post(`/projects/${selected.value.id}/messages`, { body: body.value })
-  body.value = ''
-  await loadMessages()
-}
-
-function toggleReply(id, userName) {
-  if (replyingTo.value === id) {
-    replyingTo.value = null
-    replyingToUser.value = ''
-  } else {
-    replyingTo.value = id
-    replyingToUser.value = userName || ''
+async function loadList() {
+  try {
+    const res = await api.get('/conversations')
+    channels.value = res.data?.data || []
+  } catch {
+    // 一覧が読めなくても、開いているやり取りはそのまま。
+  } finally {
+    loadingList.value = false
   }
-  replyBody.value = ''
 }
 
-function cancelReply() {
-  replyingTo.value = null
-  replyingToUser.value = ''
-  replyBody.value = ''
+function keyFromQuery() {
+  if (route.query.dm) return `dm:${route.query.dm}`
+  if (route.query.project) return `project:${route.query.project}`
+  return null
 }
 
-async function sendReply(parentId) {
-  if (!replyBody.value.trim() || !selected.value) return
-  await api.post(`/projects/${selected.value.id}/messages`, { body: replyBody.value, parent_id: parentId })
-  replyBody.value = ''
-  replyingTo.value = null
-  replyingToUser.value = ''
-  await loadMessages()
+function pickInitial() {
+  const fromLink = keyFromQuery()
+  if (fromLink && channels.value.some((c) => c.key === fromLink)) return fromLink
+  // 顧客は、まず「なんでも相談」を開いておく（何も選ばれていない空の画面を出さない）。
+  if (!isDeveloper.value) return dms.value[0]?.key || null
+  // developer：パソコンの幅なら未読のあるものを開く。スマホの幅は一覧から。
+  const wide = window.matchMedia?.('(min-width: 768px)').matches
+  return wide ? (channels.value.find((c) => c.unread > 0)?.key || null) : null
 }
+
+function select(c) {
+  selectedKey.value = c.key
+  const [kind, id] = c.key.split(':')
+  const query = kind === 'dm' ? { dm: id } : { project: id }
+  if (route.query.dm !== query.dm || route.query.project !== query.project) router.replace({ query })
+}
+
+function backToList() {
+  selectedKey.value = null
+  router.replace({ query: {} })
+}
+
+function markRead(key) {
+  const c = channels.value.find((x) => x.key === key)
+  if (c) c.unread = 0
+}
+
+let timer = null
+onMounted(async () => {
+  await loadList()
+  selectedKey.value = pickInitial()
+  timer = setInterval(() => { if (document.visibilityState === 'visible') loadList() }, 30000)
+})
+onBeforeUnmount(() => clearInterval(timer))
+
+// この画面を開いたまま、別の通知を押したとき。
+watch(() => [route.query.dm, route.query.project], () => {
+  const key = keyFromQuery()
+  if (key && key !== selectedKey.value && channels.value.some((c) => c.key === key)) selectedKey.value = key
+})
 </script>

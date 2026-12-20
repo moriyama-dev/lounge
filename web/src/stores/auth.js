@@ -1,5 +1,6 @@
 import { defineStore } from "pinia"
 import api, { viewAsSession, saveViewAsSession, testLoginSession, saveTestLoginSession } from "../api"
+import { clearAllDrafts, forgetAttachmentUrls } from "../services/messages"
 import { forgetThisDevice } from "../services/push"
 import { signInWithPasskey } from "../services/passkey"
 
@@ -83,6 +84,9 @@ export const useAuthStore = defineStore("auth", {
       if (this.viewingAs) await this.stopViewAs()
       // トークンを捨てる前に、この端末の通知の購読を外す（共用端末に前の人の通知が届かないように）。
       await forgetThisDevice()
+      // メッセージの書きかけと、読み込んだ添付を消す（共用のパソコンに残さない）。
+      clearAllDrafts()
+      forgetAttachmentUrls()
       try { await api.post("/auth/logout") } catch {}
       this.token = null
       this.user = null

@@ -144,6 +144,10 @@ onMounted(async () => {
       api.get("/notifications").catch(() => ({ data: [] })),
     ])
     const projects = projRes.data?.data || projRes.data || []
+    // 未読のメッセージ：なんでも相談とプロジェクトの未読の合計（§31。読んだことにはしない）。
+    api.get("/conversations")
+      .then((res) => { unreadMessages.value = (res.data?.data || []).reduce((n, c) => n + (c.unread || 0), 0) })
+      .catch(() => {})
     notifications.value = (notifRes.data?.data || notifRes.data || []).slice(0, 5)
 
     for (const p of projects) {
@@ -157,9 +161,6 @@ onMounted(async () => {
         const invs = invRes.data?.data || invRes.data || []
         // 未払い＝送付済み・期限切れ（下書きはまだ顧客に送っていないので数えない。料金ページの「未払い」と同じ）
         unpaidInvoices.value += invs.filter(i => ["sent", "overdue"].includes(i.status)).length
-        const msgRes = await api.get(`/projects/${p.id}/messages`).catch(() => ({ data: [] }))
-        const msgs = msgRes.data?.data || msgRes.data || []
-        unreadMessages.value += msgs.filter(m => !m.read_at).length
       } catch {}
     }
   } catch (e) {

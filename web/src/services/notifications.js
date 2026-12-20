@@ -14,6 +14,8 @@ export function notifPath(n, { isClient = false } = {}) {
     // メッセージを開く画面は、顧客も開発者も 1 つ（メニューの「メッセージ」）。
     return '/messages?project=' + d.project_id
   }
+  // 「なんでも相談」（顧客 1 人と developer の 1 対 1。§31）
+  if (n.type === 'dm_received') return '/messages?dm=' + d.dm_user_id
   if (n.type === 'task_pending_review') {
     return isClient
       ? '/client/tasks/' + d.task_id
@@ -50,6 +52,7 @@ export function notifMessage(n, t, { isDeveloper = false } = {}) {
   if (n.type === 'message_received') {
     return t('notif.messageReceived', { name: d.sender_name, project: d.project_title, excerpt: d.excerpt })
   }
+  if (n.type === 'dm_received') return t('notif.dmReceived', { name: d.sender_name, excerpt: d.excerpt })
   if (n.type === 'task_pending_review') return t('notif.taskPendingReview', { title: d.task_title })
   if (n.type === 'task_approved') return t('notif.taskApproved', { title: d.task_title })
   if (n.type === 'task_rejected') {

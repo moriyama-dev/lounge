@@ -9,6 +9,10 @@ return [
         'title' => ':sender_name さんからメッセージ',
         'body' => '【:project_title】:excerpt',
     ],
+    'dm_received' => [
+        'title' => ':sender_name さんからメッセージ',
+        'body' => '【なんでも相談】:excerpt',
+    ],
     'task_pending_review' => [
         'title' => '確認をお願いします',
         'body' => '「:task_title」の確認待ちです',
