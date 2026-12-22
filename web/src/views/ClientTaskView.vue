@@ -9,8 +9,12 @@
           <StatusBadge :status="task.type" />
         </div>
         <p class="text-gray-600 mb-4">{{ task.description }}</p>
-        <a v-if="task.staging_url" :href="task.staging_url" target="_blank"
-          class="text-indigo-600 hover:underline text-sm">{{ t("clientTask.viewOnStaging") }}</a>
+        <!-- 確認してほしいサイトを開くボタン。前は文字だけのリンクで、本文と同じ色に見えて気づかれにくかった（2026-12-22） -->
+        <a v-if="task.staging_url" :href="task.staging_url" target="_blank" rel="noopener"
+          class="inline-flex w-full sm:w-auto items-center justify-center gap-2 bg-indigo-600 text-white px-6 py-3 rounded-xl font-semibold hover:bg-indigo-700">
+          {{ t("clientTask.viewOnStaging") }} <span aria-hidden="true">↗</span>
+        </a>
+        <p v-if="task.staging_url" class="text-xs text-gray-400 mt-2">{{ t("clientTask.opensInNewTab") }}</p>
       </div>
 
       <div class="bg-white rounded-xl shadow p-6">
