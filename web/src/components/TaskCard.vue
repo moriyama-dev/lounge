@@ -1,5 +1,7 @@
 <template>
-  <div class="bg-white rounded-xl shadow px-5 py-4 flex justify-between items-center">
+  <!-- to があると押せるカードになる（お客さんのプロジェクトの画面） -->
+  <component :is="to ? 'router-link' : 'div'" :to="to || undefined"
+    class="bg-white rounded-xl shadow px-5 py-4 flex justify-between items-center" :class="to ? 'hover:shadow-md transition' : ''">
     <div>
       <div class="font-medium text-gray-800">{{ task.title }}</div>
       <div v-if="task.projectName" class="text-sm text-gray-400">{{ task.projectName }}</div>
@@ -9,7 +11,7 @@
       <StatusBadge :status="task.type" />
       <StatusBadge :status="task.status" />
     </div>
-  </div>
+  </component>
 </template>
 
 <script setup>
@@ -17,5 +19,5 @@ import { useI18n } from "vue-i18n"
 import StatusBadge from "./StatusBadge.vue"
 
 const { t } = useI18n()
-defineProps({ task: { type: Object, required: true } })
+defineProps({ task: { type: Object, required: true }, to: { type: String, default: null } })
 </script>

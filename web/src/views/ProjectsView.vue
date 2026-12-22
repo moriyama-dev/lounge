@@ -25,7 +25,7 @@
           class="bg-white rounded-xl shadow px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-3 cursor-pointer hover:shadow-md transition">
           <div class="min-w-[12rem] flex-1">
             <div class="font-medium text-gray-800">{{ p.title || p.name }}</div>
-            <div class="text-sm text-gray-400">{{ t("projects.tasksCount", { count: p.task_stats?.total || 0 }) }}</div>
+            <div class="text-sm text-gray-400">{{ t(auth.isClient ? "projects.tasksCountClient" : "projects.tasksCount", { count: p.task_stats?.total || 0 }) }}</div>
           </div>
           <!-- 進捗（完了タスクの割合）。案件を開かなくても進み具合が分かるように。 -->
           <div class="w-full sm:w-56 shrink-0" @click.stop>

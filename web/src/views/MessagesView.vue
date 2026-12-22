@@ -158,6 +158,8 @@ function backToList() {
 function markRead(key) {
   const c = channels.value.find((x) => x.key === key)
   if (c) c.unread = 0
+  // 上のメニューの「メッセージ」の未読の数を数え直してもらう（AppNav）。
+  window.dispatchEvent(new Event('lounge:messages-read'))
 }
 
 let timer = null

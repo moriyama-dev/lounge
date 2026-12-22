@@ -7,7 +7,7 @@
   -->
   <div>
     <div v-if="total === 0" class="text-sm text-gray-400 py-6 text-center">
-      {{ t('progress.noTasks') }}
+      {{ t(auth.isDeveloper ? 'progress.noTasks' : 'progress.noTasksClient') }}
     </div>
 
     <template v-else>
@@ -43,9 +43,11 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ProgressMeter from './ProgressMeter.vue'
 import StatusBadge from './StatusBadge.vue'
+import { useAuthStore } from '../stores/auth'
 
 const props = defineProps({ stats: { type: Object, default: () => ({}) } })
 const { t } = useI18n()
+const auth = useAuthStore()
 
 // tasks テーブルの enum と同じ並び（作業が進む順）。
 const STATUSES = ['draft', 'pending_review', 'approved', 'deployed', 'rejected']

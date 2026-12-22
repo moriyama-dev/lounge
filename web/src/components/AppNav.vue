@@ -12,7 +12,9 @@
            まれに使うもの（イメージ・推薦・紹介・SNS Service）は「その他」の中。 -->
       <div class="hidden gap-5 items-center" :class="bp.inline">
         <router-link v-for="l in primaryLinks" :key="l.to" :to="l.to" active-class="text-indigo-600 font-medium"
-          class="text-sm text-gray-600 hover:text-indigo-600 transition whitespace-nowrap">{{ l.icon }}{{ t(l.key) }}</router-link>
+          class="relative inline-flex items-center gap-1 text-sm text-gray-600 hover:text-indigo-600 transition whitespace-nowrap">{{ l.icon }}{{ t(l.key) }}<span v-if="l.to === '/messages' && messageUnread > 0"
+            class="min-w-[1.125rem] h-[1.125rem] px-1 rounded-full bg-red-600 text-white text-[11px] font-bold leading-none inline-flex items-center justify-center"
+            :aria-label="t('nav.unreadMessages', { n: messageUnread })">{{ messageUnread > 99 ? '99+' : messageUnread }}</span></router-link>
         <!-- まれに使うものは「その他」にまとめる（項目を減らす・右側のベルや言語の切り替えと重ならないように） -->
         <!-- 外枠を flex にし、▾ は行の高さに影響しない小さな字にして、ほかの項目と文字の高さをそろえる -->
         <div v-if="hasMore" class="relative flex items-center" ref="moreRef">
@@ -77,7 +79,8 @@
       <!-- Hamburger: collapses the menu below the breakpoint so the bar never overflows -->
       <button v-if="navLinks.length" @click="toggleMenu" :class="bp.collapsed"
         class="text-2xl leading-none text-gray-600 hover:text-indigo-600 transition shrink-0 cursor-pointer focus:outline-none"
-        :aria-expanded="showMenu" aria-label="Menu">☰</button>
+        :aria-expanded="showMenu" aria-label="Menu"><span class="relative inline-block">☰<span v-if="messageUnread > 0"
+          class="absolute -top-0.5 -right-1 w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white" aria-hidden="true"></span></span></button>
     </div>
 
     <!-- Collapsed menu panel (below the breakpoint) -->
@@ -86,7 +89,9 @@
       style="box-shadow: 0 8px 20px rgba(16,35,58,0.05)">
       <router-link v-for="l in primaryLinks" :key="l.to" :to="l.to" @click="showMenu = false"
         active-class="text-indigo-600 font-medium"
-        class="text-sm text-gray-600 hover:text-indigo-600 transition py-2">{{ l.icon }}{{ t(l.key) }}</router-link>
+        class="flex items-center gap-2 text-sm text-gray-600 hover:text-indigo-600 transition py-2">{{ l.icon }}{{ t(l.key) }}<span v-if="l.to === '/messages' && messageUnread > 0"
+          class="min-w-[1.125rem] h-[1.125rem] px-1 rounded-full bg-red-600 text-white text-[11px] font-bold leading-none inline-flex items-center justify-center"
+          :aria-label="t('nav.unreadMessages', { n: messageUnread })">{{ messageUnread > 99 ? '99+' : messageUnread }}</span></router-link>
       <!-- まれに使うものは「その他」を押すと開く -->
       <template v-if="hasMore">
         <button type="button" @click="showMoreMobile = !showMoreMobile" :aria-expanded="showMoreMobile"
@@ -126,6 +131,7 @@ const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
 const unreadCount = ref(0)
+const messageUnread = ref(0) // メッセージの未読の合計（「なんでも相談」とプロジェクトのやり取り）
 const notifications = ref([])
 const showNotifications = ref(false)
 const bellRef = ref(null)
@@ -214,6 +220,23 @@ async function loadNotifications() {
   } catch {}
 }
 
+/*
+ * メッセージの未読の合計。メッセージの画面と同じ /conversations の unread を足す（読んだことにはしない）。
+ * 画面を移るたび・メッセージを読んだとき（lounge:messages-read）・表示中は 60 秒ごとに数え直す。
+ */
+let unreadBusy = false
+async function loadMessageUnread() {
+  if (!auth.isAuthenticated || unreadBusy) return
+  unreadBusy = true
+  try {
+    const res = await api.get('/conversations')
+    messageUnread.value = (res.data?.data || []).reduce((n, c) => n + (c.unread || 0), 0)
+  } catch {} finally { unreadBusy = false }
+}
+watch(() => route.path, () => loadMessageUnread())
+let unreadTimer = null
+const onMessagesRead = () => loadMessageUnread()
+
 function toggleNotifications() {
   showNotifications.value = !showNotifications.value
 }
@@ -277,10 +300,15 @@ watch(() => route.query.notif, async (id) => {
 onMounted(async () => {
   await loadNotifications()
   document.addEventListener('click', handleClickOutside)
+  window.addEventListener('lounge:messages-read', onMessagesRead)
+  loadMessageUnread()
+  unreadTimer = setInterval(() => { if (document.visibilityState === 'visible') loadMessageUnread() }, 60000)
 })
 
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside)
+  window.removeEventListener('lounge:messages-read', onMessagesRead)
+  clearInterval(unreadTimer)
 })
 
 async function logout() {

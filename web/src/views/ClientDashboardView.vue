@@ -43,59 +43,9 @@
       </div>
     </div>
 
-    <!-- My Projects -->
-    <div class="bg-white rounded-xl shadow p-6 mb-6">
-      <h2 class="text-lg font-semibold text-gray-700 mb-4">{{ t("clientDashboard.myProjects") }}</h2>
-      <div v-if="projects.length === 0" class="text-gray-400 text-sm">{{ t("clientDashboard.noProjects") }}</div>
-      <router-link v-for="p in projects" :key="p.id" :to="`/projects/${p.id}`"
-        class="flex justify-between items-center py-3 border-b last:border-0 hover:bg-gray-50">
-        <div>
-          <div class="font-medium text-gray-800">{{ p.title }}</div>
-          <div class="text-sm text-gray-500">{{ p.company?.name }}</div>
-        </div>
-        <span class="text-xs px-2 py-1 rounded-full font-medium shrink-0 whitespace-nowrap ml-2"
-          :class="statusClass(p.status)">{{ badgeLabel(p.status) }}</span>
-      </router-link>
-    </div>
-
-    <!-- タスク（こちらから確認をお願いするもの）の一覧 -->
-    <div class="bg-white rounded-xl shadow p-6 mb-6">
-      <h2 class="text-lg font-semibold text-gray-700">{{ t("clientDashboard.allTasks") }}</h2>
-      <p class="text-xs text-gray-400 mt-1 mb-3">{{ t("clientDashboard.tasksLead") }}</p>
-      <div v-if="allTasks.length === 0" class="text-gray-400 text-sm">{{ t("clientDashboard.noTasks") }}</div>
-      <router-link v-for="task in allTasks" :key="task.id" :to="`/client/tasks/${task.id}`"
-        class="flex justify-between items-center py-3 border-b last:border-0 hover:bg-gray-50">
-        <div>
-          <div class="font-medium text-gray-800">{{ task.title }}</div>
-          <div class="text-sm text-gray-500">{{ task.projectName }}</div>
-        </div>
-        <span class="text-xs px-2 py-1 rounded-full font-medium shrink-0 whitespace-nowrap ml-2"
-          :class="taskStatusClass(task.status)">{{ badgeLabel(task.status) }}</span>
-      </router-link>
-    </div>
-
-    <!-- Recent Messages -->
-    <div class="bg-white rounded-xl shadow p-6">
-      <div class="flex items-center justify-between gap-3 mb-4">
-        <h2 class="text-lg font-semibold text-gray-700">{{ t("clientDashboard.recentMessages") }}</h2>
-        <!-- 気軽に相談できる入口（§31）。メッセージの画面は「なんでも相談」が開いた状態で始まる。 -->
-        <router-link to="/messages" class="shrink-0 text-sm bg-indigo-600 text-white rounded-lg px-3 py-1.5 hover:bg-indigo-700">💬 {{ t("clientDashboard.askAnything") }}</router-link>
-      </div>
-      <div v-if="recentMessages.length === 0" class="text-gray-400 text-sm">{{ t("clientDashboard.noMessages") }}</div>
-      <router-link v-for="c in recentMessages" :key="c.key" :to="c.kind === 'dm' ? `/messages?dm=${c.id}` : `/messages?project=${c.id}`"
-        class="block py-3 border-b last:border-0 hover:bg-gray-50">
-        <div class="flex justify-between gap-3 text-sm">
-          <div class="min-w-0 truncate">
-            <span :class="c.unread ? 'font-bold' : 'font-medium'">{{ c.kind === 'dm' ? '💬 ' + t("messages.dmTitle") : '# ' + c.title }}</span>
-            <span v-if="c.unread" class="ml-2 text-[11px] font-bold text-white bg-red-600 rounded-full px-1.5">{{ c.unread }}</span>
-          </div>
-          <span class="text-gray-400 shrink-0">{{ formatDate(c.last.created_at) }}</span>
-        </div>
-        <div class="text-gray-700 text-sm mt-1 truncate">
-          {{ c.last.kind === 'moved' ? t("messages.movedShort") : (c.last.mine ? t("messages.you") : c.last.user_name) + ': ' + c.last.excerpt }}
-        </div>
-      </router-link>
-    </div>
+    <!-- プロジェクト・確認のお願いの一覧・メッセージは、ここには並べない（2026-12-22）。
+         プロジェクトはメニューの「プロジェクト」、メッセージはメニューの「メッセージ」（未読の数が付く）から開く。
+         あなたの確認を待っているものは、上の「あなたの確認待ち」に出る。済んだものは各プロジェクトのタブで見返せる。 -->
 
     <!-- スマホにアプリとして追加 -->
     <InstallAppCard />
@@ -107,13 +57,9 @@ import InstallAppCard from "../components/InstallAppCard.vue"
 import { ref, computed, onMounted } from "vue"
 import { useI18n } from "vue-i18n"
 import api from "../api"
-import { activeDateLocale } from "../i18n"
 
-const { t, te } = useI18n()
-const projects = ref([])
+const { t } = useI18n()
 const pendingTasks = ref([])
-const allTasks = ref([])
-const recentMessages = ref([])
 const queues = ref([])
 const toReview = ref([])
 const payments = ref([]) // お支払いの手続き待ちのサブスク（口座の確認・支払い方法の登録）
@@ -126,7 +72,7 @@ const KIND = {
   payment: { label: "clientDashboard.kindPayment", chip: "bg-blue-100 text-blue-800", action: "clientDashboard.openNow" },
 }
 
-// 確認待ちを 1 つの並びに：依頼の納品（/requests/:id）とタスク（/client/tasks/:id）。新しい順。
+// 確認待ちを 1 つの並びに：依頼の納品（/requests/:id）と確認のお願い（/client/tasks/:id）。新しい順。
 // お支払いの手続き（口座の少額入金の確認は忘れやすく、期限もある）は、いつも一番上に置く。
 const reviewItems = computed(() => {
   const pay = payments.value.map((s) => ({
@@ -146,37 +92,6 @@ const reviewItems = computed(() => {
   return [...pay, ...items.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0))]
 })
 
-// 生ステータス（active / pending_review 等）を badge 辞書で両言語化。未定義は生値。
-function badgeLabel(status) {
-  const key = `badge.${status}`
-  return te(key) ? t(key) : status
-}
-
-function statusClass(status) {
-  const map = {
-    active: 'bg-green-100 text-green-700',
-    completed: 'bg-gray-100 text-gray-600',
-    paused: 'bg-yellow-100 text-yellow-700',
-  }
-  return map[status] || 'bg-indigo-100 text-indigo-700'
-}
-
-function taskStatusClass(status) {
-  const map = {
-    pending_review: 'bg-yellow-100 text-yellow-700',
-    approved: 'bg-green-100 text-green-700',
-    rejected: 'bg-red-100 text-red-700',
-    in_progress: 'bg-blue-100 text-blue-700',
-    deployed: 'bg-purple-100 text-purple-700',
-  }
-  return map[status] || 'bg-gray-100 text-gray-600'
-}
-
-function formatDate(iso) {
-  if (!iso) return ''
-  return new Date(iso).toLocaleString(activeDateLocale())
-}
-
 onMounted(async () => {
   api.get("/request-queues/mine").then((res) => { queues.value = res.data?.data || [] }).catch(() => {})
   api.get("/requests", { params: { status: "client_review" } })
@@ -185,29 +100,19 @@ onMounted(async () => {
   api.get("/billing/subscriptions").then((res) => {
     payments.value = res.data?.meta?.stripe_enabled ? (res.data?.data || []).filter((s) => s.awaits_checkout) : []
   }).catch(() => {})
+  // あなたの確認を待っている「確認のお願い」（タスク）を、プロジェクトごとに集める。
   try {
     const projRes = await api.get("/projects")
     const projs = projRes.data?.data || projRes.data || []
-    projects.value = projs
-
     for (const p of projs) {
       try {
         const tRes = await api.get(`/projects/${p.id}/tasks`)
         const tasks = tRes.data?.data || tRes.data || []
-        tasks.forEach(t => {
-          const item = { ...t, projectName: p.title }
-          allTasks.value.push(item)
-          if (t.status === "pending_review") pendingTasks.value.push(item)
+        tasks.forEach((task) => {
+          if (task.status === "pending_review") pendingTasks.value.push({ ...task, projectName: p.title })
         })
       } catch {}
     }
-
-    // 最近のメッセージ：「なんでも相談」とプロジェクトの、最後のやり取り（読んだことにはしない）。
-    const convRes = await api.get("/conversations").catch(() => ({ data: { data: [] } }))
-    recentMessages.value = (convRes.data?.data || [])
-      .filter(c => c.last)
-      .sort((a, b) => new Date(b.last.created_at) - new Date(a.last.created_at))
-      .slice(0, 5)
   } catch {}
 })
 </script>

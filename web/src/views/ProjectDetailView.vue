@@ -17,7 +17,7 @@
     </div>
 
     <div class="flex gap-4 border-b mb-6">
-      <button v-for="tab in tabs" :key="tab" @click="activeTab = tab" :class="tabClass(tab)">{{ t("projectDetail.tab" + tab) }}</button>
+      <button v-for="tab in tabs" :key="tab" @click="activeTab = tab" :class="tabClass(tab)">{{ t("projectDetail.tab" + tab + (tab === 'Tasks' && !auth.isDeveloper ? 'Client' : '')) }}</button>
     </div>
 
     <!-- 概要：進捗の見える化 -->
@@ -134,13 +134,18 @@
     <!-- Tasks -->
     <div v-if="activeTab === 'Tasks'">
       <div class="flex justify-between items-center mb-4">
-        <h2 class="font-semibold text-gray-700">{{ t("projectDetail.tabTasks") }}</h2>
+        <div>
+          <h2 class="font-semibold text-gray-700">{{ auth.isDeveloper ? t("projectDetail.tabTasks") : t("projectDetail.tasksTitleClient") }}</h2>
+          <!-- お客さんには、誰が何をするものかを一文で（「タスク」の言葉を使わない） -->
+          <p v-if="!auth.isDeveloper" class="text-xs text-gray-400 mt-1">{{ t("projectDetail.tasksLeadClient") }}</p>
+        </div>
         <button v-if="auth.isDeveloper" @click="$router.push(`/projects/${id}/tasks/create`)"
           class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-sm hover:bg-indigo-700">{{ t("projectDetail.newTask") }}</button>
       </div>
-      <div v-if="tasks.length === 0" class="text-gray-400 text-sm py-8 text-center">{{ t("projectDetail.noTasks") }}</div>
+      <div v-if="tasks.length === 0" class="text-gray-400 text-sm py-8 text-center">{{ auth.isDeveloper ? t("projectDetail.noTasks") : t("projectDetail.noTasksClient") }}</div>
       <div class="space-y-2">
-        <TaskCard v-for="task in tasks" :key="task.id" :task="task" />
+        <!-- お客さんは、押すと確認の画面（承認・修正の依頼・承認履歴）が開く。済んだものも見返せる。 -->
+        <TaskCard v-for="task in tasks" :key="task.id" :task="task" :to="auth.isDeveloper ? null : `/client/tasks/${task.id}`" />
       </div>
     </div>
 
@@ -231,7 +236,7 @@ function tabClass(tab) {
 }
 
 const summaryRows = computed(() => [
-  { key: 'summaryTasks', value: String(project.value?.task_stats?.total ?? tasks.value.length) },
+  { key: auth.isDeveloper ? 'summaryTasks' : 'summaryTasksClient', value: String(project.value?.task_stats?.total ?? tasks.value.length) },
   { key: 'summaryBoards', value: String(boards.value.length) },
   { key: 'summaryMessages', value: String(messages.value.length) },
   { key: 'summaryInvoices', value: String(invoices.value.length) },
