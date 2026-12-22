@@ -1,5 +1,5 @@
 /*
- * ビデオ通話の中身。
+ * ミーティング（ビデオ通話）の中身。
  *
  * 構成:
  *   - 映像/音声/画面共有/チャット/ファイルは全てブラウザ間の P2P（WebRTC）。
@@ -9,8 +9,13 @@
  *     Dreamhost 共有ホスティングが常駐プロセスを持てないため。やり取りは接続確立の
  *     数秒間に集中し、その後はほぼ空振りのポーリングになるので実用上これで足りる。
  *   - 4 人までの想定なのでフルメッシュ（各自が相手全員と 1 本ずつ張る）。SFU は要らない。
+ *
+ * 部屋の場所は /calls/{call}/…（§32）。置き場所がプロジェクトでも「なんでも相談」でも同じ。
+ *
+ * 手元のマイクとカメラは、この中では持たない（services/localMedia.js が持つ）。
+ * ここは「いま送るトラック」を受け取って、相手全員へ流すだけ（setAudioTrack / setVideoTrack）。
  */
-import api from '../api'
+import api, { activeToken } from '../api'
 
 // シグナルの送信はまとめる。ICE 候補は接続直前に十数個まとめて出るので、
 // 1 件ずつ POST すると無駄なリクエストが並ぶ。
@@ -36,6 +41,13 @@ const MAX_INCOMING_FILE = 64 * 1024 * 1024
 // 再試行し続けると、原因が「応答が大きすぎる」場合に永久に直らない。
 const MAX_CONSECUTIVE_POLL_ERRORS = 3
 
+/*
+ * 相手から届く「反応」と「ホストの操作」は、この一覧にあるものだけを受け付ける。
+ * データチャネルの中身は相手の言いなりなので、知らない値は画面に出さず、実行もしない。
+ */
+export const REACTIONS = ['👏', '👍', '❤️', '😂', '😮', '🎉']
+export const HOST_ACTIONS = ['mute', 'ask-unmute', 'stop-video', 'lower-hand', 'allow-rec', 'deny-rec']
+
 /**
  * 相手が付けたファイル名を表示・保存に使える形に均す。
  *
@@ -53,20 +65,40 @@ function safeFileName(raw) {
   return (name || 'file').slice(0, 120)
 }
 
+/**
+ * SDP は、最後の行も改行で終わっていないと Chrome が受け付けない（"Invalid SDP line"）。
+ * 途中のどこか（サーバーの入力の整形・中継）で末尾の改行が落ちても、つながるようにここで補う。
+ * サーバー側でも落とさないようにしてある（AppServiceProvider::keepSignalsUntouched）。二重の備え。
+ */
+function withFinalNewline(description) {
+  const sdp = description?.sdp
+  if (typeof sdp !== 'string' || sdp === '' || sdp.endsWith('\n')) return description
+  return { ...description, sdp: `${sdp}\r\n` }
+}
+
 export class CallSession {
-  constructor({ projectId, callId, selfId, handlers = {} }) {
-    this.projectId = projectId
+  constructor({ callId, selfId, hostId = null, handlers = {} }) {
     this.callId = callId
     this.selfId = selfId
+    // この通話を作った人。「ホストの操作」を受け付ける相手を決めるのに使う（サーバーが教えた値）。
+    this.hostId = hostId
     this.handlers = handlers
 
     this.peers = new Map()
     this.iceConfig = { iceServers: [], iceTransportPolicy: 'all' }
 
-    this.localStream = null
-    this.rawCameraTrack = null
-    this.outboundVideoTrack = null
+    /*
+     * 自分のカメラとマイクを束ねる「名札」。中身は空のままでよい。
+     * 相手は届いた映像がカメラか画面共有かを、この id で見分ける（resolveStreams）。
+     * トラックを差し替えても id が変わらないように、最初に 1 つだけ作る。
+     */
+    this.localStream = new MediaStream()
+    this.audioTrack = null
+    this.videoTrack = null
     this.screenStream = null
+
+    // 相手全員に知らせる自分の状態（手を挙げている・録画している）。
+    this.flags = { hand: false, rec: false }
 
     this.lastSignalId = 0
     this.pollTimer = null
@@ -82,10 +114,9 @@ export class CallSession {
 
   // ---------------------------------------------------------------- 起動
 
-  async start(localStream) {
-    this.localStream = localStream
-    this.rawCameraTrack = localStream?.getVideoTracks()[0] || null
-    this.outboundVideoTrack = this.rawCameraTrack
+  async start({ audioTrack = null, videoTrack = null } = {}) {
+    this.audioTrack = audioTrack
+    this.videoTrack = videoTrack
 
     const { data } = await api.get('/calls/ice')
     this.iceConfig = {
@@ -95,14 +126,14 @@ export class CallSession {
     this.hasTurn = !!data.has_turn
 
     const joined = await api.post(this.url('join'))
+    this.running = true
     this.applyRoomState(joined.data)
 
-    this.running = true
     this.scheduleTick(0)
   }
 
   url(suffix = '') {
-    const base = `/projects/${this.projectId}/calls/${this.callId}`
+    const base = `/calls/${this.callId}`
     return suffix ? `${base}/${suffix}` : base
   }
 
@@ -126,8 +157,10 @@ export class CallSession {
       // 一時的な通信断でセッションを畳まない。相手側から見ると last_seen_at が
       // 古くなるだけで、復帰すれば名簿に戻る。
       if (e.response?.status === 403 || e.response?.status === 404) {
-        this.handlers.onEnded?.('removed')
+        const wasRunning = this.running
         this.running = false
+        // ホストに外されたときは、サーバーが目印（removed）を付けて断ってくる。
+        if (wasRunning) this.handlers.onEnded?.(e.response?.data?.removed ? 'kicked' : 'gone')
         return
       }
 
@@ -153,6 +186,8 @@ export class CallSession {
   }
 
   applyRoomState(data) {
+    if (!this.running) return
+
     if (typeof data.poll_interval_ms === 'number') {
       this.pollIntervalMs = data.poll_interval_ms
     }
@@ -161,10 +196,12 @@ export class CallSession {
     }
 
     if (data.call && data.call.status !== 'live') {
-      this.handlers.onEnded?.(data.call.status)
       this.running = false
+      this.handlers.onEnded?.(data.call.status)
       return
     }
+    // 始まった時刻・件名は、サーバーの今の値を画面へ渡す（予定のミーティングは、入った瞬間に始まる）。
+    if (data.call) this.handlers.onCall?.(data.call)
 
     this.syncRoster(data.participants || [])
 
@@ -190,6 +227,8 @@ export class CallSession {
       if (!live.has(userId)) this.dropPeer(userId)
     }
 
+    // 名簿そのもの（まだ入っていない人・断った人・外された人も含む）は、参加者の欄が使う。
+    this.handlers.onRoster?.(participants)
     this.emitPeers()
   }
 
@@ -210,11 +249,13 @@ export class CallSession {
         makingOffer: false,
         ignoreOffer: false,
         connectionState: 'new',
+        // 自分のマイクとカメラを、この相手へ送っている口。差し替えはここへ replaceTrack する。
+        senders: { audio: null, video: null },
         cameraStream: null,
         screenStream: null,
         remoteIds: { camera: null, screen: null },
         pendingStreams: new Map(),
-        remoteState: { mic: true, cam: true, screen: false },
+        remoteState: { mic: true, cam: true, screen: false, hand: false, rec: false },
         incomingFile: null,
         pendingCandidates: [],
         queue: Promise.resolve(),
@@ -236,21 +277,26 @@ export class CallSession {
     const pc = new RTCPeerConnection(this.iceConfig)
     peer.pc = pc
 
-    if (this.localStream && this.localStream.getTracks().length) {
-      for (const track of this.localStream.getTracks()) {
-        // 映像はエフェクト適用後のトラックを送る（生のカメラではなく）。
-        const outgoing = track.kind === 'video' ? this.outboundVideoTrack || track : track
-        pc.addTrack(outgoing, this.localStream)
+    /*
+     * マイクとカメラの口を作る。
+     *
+     * いま送るトラックがあれば addTrack で送る。無ければ（カメラを切って入った・許可しなかった）、
+     * 発信側だけが「受けるだけ」の口を作っておく。こうしておくと相手の映像と音は最初から届き、
+     * 後でカメラを入れたときは addTrack がこの口を使い回す（setOutgoing）。
+     * 受ける側は何も作らない。相手の offer に入っている口が、そのまま自分の口になる。
+     */
+    for (const kind of ['audio', 'video']) {
+      const track = kind === 'audio' ? this.audioTrack : this.videoTrack
+      if (track) {
+        peer.senders[kind] = pc.addTrack(track, this.localStream)
+      } else if (!peer.polite) {
+        pc.addTransceiver(kind, { direction: 'recvonly' })
       }
-    } else {
-      // カメラ/マイクを拒否した人も、相手の映像は見られるようにする。
-      pc.addTransceiver('audio', { direction: 'recvonly' })
-      pc.addTransceiver('video', { direction: 'recvonly' })
     }
 
     // 画面共有中に後から入ってきた相手にも、その場で画面を流す。
     if (this.screenStream) {
-      for (const track of this.screenStream.getVideoTracks()) {
+      for (const track of this.screenStream.getTracks()) {
         pc.addTrack(track, this.screenStream)
       }
     }
@@ -347,8 +393,8 @@ export class CallSession {
   /**
    * Perfect negotiation（W3C が示している衝突処理）そのまま。
    * 双方が同時に offer を出しても、polite 側が自分の offer を引っ込めることで
-   * 必ず片方向に収束する。画面共有の開始/停止で再交渉が走るので、初回だけでなく
-   * 通話中ずっとこの経路を通る。
+   * 必ず片方向に収束する。画面共有の開始/停止やカメラの入切で再交渉が走るので、
+   * 初回だけでなく通話中ずっとこの経路を通る。
    */
   async handleSignal(peer, signal) {
     if (!peer.pc) this.createConnection(peer)
@@ -367,7 +413,7 @@ export class CallSession {
 
     if (signal.type !== 'offer' && signal.type !== 'answer') return
 
-    const description = signal.payload
+    const description = withFinalNewline(signal.payload)
     const collision =
       description.type === 'offer' && (peer.makingOffer || pc.signalingState !== 'stable')
 
@@ -450,10 +496,12 @@ export class CallSession {
   announceStreams(peer) {
     this.sendData(peer, {
       kind: 'streams',
-      camera: this.localStream?.id || null,
+      camera: this.localStream.id,
       screen: this.screenStream?.id || null,
       mic: this.micEnabled(),
       cam: this.camEnabled(),
+      hand: this.flags.hand,
+      rec: this.flags.rec,
     })
   }
 
@@ -462,11 +510,13 @@ export class CallSession {
   }
 
   sendData(peer, object) {
-    if (peer.dc?.readyState !== 'open') return
+    if (peer.dc?.readyState !== 'open') return false
     try {
       peer.dc.send(JSON.stringify(object))
+      return true
     } catch (e) {
       this.handlers.onWarning?.(e)
+      return false
     }
   }
 
@@ -513,17 +563,27 @@ export class CallSession {
     }
 
     switch (message.kind) {
-      case 'streams':
+      case 'streams': {
+        const before = peer.remoteState
         peer.remoteIds = { camera: message.camera ?? null, screen: message.screen ?? null }
         peer.remoteState = {
-          ...peer.remoteState,
           mic: message.mic !== false,
           cam: message.cam !== false,
           screen: !!message.screen,
+          hand: message.hand === true,
+          rec: message.rec === true,
         }
         this.resolveStreams(peer)
         this.emitPeers()
+        // 録画の開始と終了、手を挙げたことは、その場で全員に知らせる（録画は、全員に見えていなければならない）。
+        if (before.rec !== peer.remoteState.rec) {
+          this.handlers.onPeerEvent?.({ userId: peer.userId, name: peer.user?.name, type: peer.remoteState.rec ? 'rec-on' : 'rec-off' })
+        }
+        if (!before.hand && peer.remoteState.hand) {
+          this.handlers.onPeerEvent?.({ userId: peer.userId, name: peer.user?.name, type: 'hand' })
+        }
         break
+      }
 
       case 'chat':
         this.handlers.onChat?.({
@@ -532,7 +592,23 @@ export class CallSession {
           text: String(message.text ?? '').slice(0, 4000),
           at: new Date().toISOString(),
           mine: false,
+          // 自分だけに宛てたメッセージ（宛先を選んで送ったもの）。
+          direct: message.direct === true,
         })
+        break
+
+      case 'reaction':
+        if (REACTIONS.includes(message.emoji)) {
+          this.handlers.onReaction?.({ userId: peer.userId, emoji: message.emoji })
+        }
+        break
+
+      case 'host':
+        // ホストを名乗れるのは、サーバーが「この通話を作った人」と教えた相手だけ。
+        if (peer.userId !== this.hostId) break
+        if (HOST_ACTIONS.includes(message.action)) {
+          this.handlers.onHostCommand?.(message.action, { userId: peer.userId, name: peer.user?.name })
+        }
         break
 
       case 'file-meta': {
@@ -547,6 +623,7 @@ export class CallSession {
           name: safeFileName(message.name),
           size,
           mime: String(message.mime ?? 'application/octet-stream').slice(0, 128),
+          direct: message.direct === true,
           chunks: [],
           received: 0,
         }
@@ -566,49 +643,70 @@ export class CallSession {
           url: URL.createObjectURL(blob),
           at: new Date().toISOString(),
           mine: false,
+          direct: incoming.direct,
         })
         break
       }
     }
   }
 
-  sendChat(text) {
-    const trimmed = String(text ?? '').trim()
-    if (!trimmed) return
-    this.broadcast({ kind: 'chat', text: trimmed.slice(0, 4000) })
+  // ------------------------------------------------------ チャット・ファイル
+
+  /**
+   * チャットを送る。toUserId を渡すと、その 1 人にだけ送る（ほかの人のブラウザには届かない）。
+   * 送れたら true。相手のチャットがまだつながっていなければ false。
+   */
+  sendChat(text, toUserId = null) {
+    const trimmed = String(text ?? '').trim().slice(0, 4000)
+    if (!trimmed) return false
+
+    let target = null
+    if (toUserId) {
+      target = this.peers.get(toUserId)
+      if (!target || !this.sendData(target, { kind: 'chat', text: trimmed, direct: true })) return false
+    } else {
+      this.broadcast({ kind: 'chat', text: trimmed })
+    }
+
     this.handlers.onChat?.({
       userId: this.selfId,
       text: trimmed,
       at: new Date().toISOString(),
       mine: true,
+      direct: !!target,
+      toName: target?.user?.name,
     })
+    return true
   }
 
   /**
    * ファイルは相手へ直接流す。サーバーには一切残らない。
    * 同時に複数流すとチャネルが混ざるので、1 本ずつ順番に送る。
    */
-  async sendFile(file) {
-    this.fileQueue.push(file)
+  async sendFile(file, toUserId = null) {
+    this.fileQueue.push({ file, toUserId })
     if (this.sendingFile) return
     this.sendingFile = true
 
     try {
       while (this.fileQueue.length) {
         const next = this.fileQueue.shift()
-        await this.sendFileNow(next)
+        await this.sendFileNow(next.file, next.toUserId)
       }
     } finally {
       this.sendingFile = false
+      this.fileQueue.length = 0
     }
   }
 
-  async sendFileNow(file) {
-    const targets = [...this.peers.values()].filter((p) => p.dc?.readyState === 'open')
+  async sendFileNow(file, toUserId = null) {
+    const targets = [...this.peers.values()]
+      .filter((p) => p.dc?.readyState === 'open' && (!toUserId || p.userId === toUserId))
     if (!targets.length) throw new Error('no-peer')
 
+    const direct = !!toUserId
     for (const peer of targets) {
-      this.sendData(peer, { kind: 'file-meta', name: file.name, size: file.size, mime: file.type })
+      this.sendData(peer, { kind: 'file-meta', name: file.name, size: file.size, mime: file.type, direct })
     }
 
     const buffer = await file.arrayBuffer()
@@ -644,6 +742,8 @@ export class CallSession {
       url: URL.createObjectURL(file),
       at: new Date().toISOString(),
       mine: true,
+      direct,
+      toName: direct ? targets[0]?.user?.name : undefined,
     })
   }
 
@@ -658,63 +758,107 @@ export class CallSession {
     })
   }
 
+  // ------------------------------------------------- 反応・手を挙げる・録画
+
+  sendReaction(emoji) {
+    if (!REACTIONS.includes(emoji)) return
+    this.broadcast({ kind: 'reaction', emoji })
+  }
+
+  setHand(on) {
+    this.flags.hand = !!on
+    this.announceAll()
+  }
+
+  /** 録画していることを全員に知らせる（録画そのものは services/meetingRecorder.js）。 */
+  setRecording(on) {
+    this.flags.rec = !!on
+    this.announceAll()
+  }
+
+  // ---------------------------------------------------------- ホストの操作
+
+  /**
+   * ホストから 1 人へ頼む（ミュート・ミュート解除のお願い・カメラを止める・手を降ろす・録画の許可）。
+   * 相手のブラウザが実行する。マイクを相手の意思に反してオンにする操作は無い（お願いを出すだけ）。
+   */
+  hostCommand(userId, action) {
+    const peer = this.peers.get(userId)
+    if (!peer || !HOST_ACTIONS.includes(action)) return false
+    return this.sendData(peer, { kind: 'host', action })
+  }
+
+  hostCommandAll(action) {
+    for (const peer of this.peers.values()) this.hostCommand(peer.userId, action)
+  }
+
+  /** まだ入っていない人を、もう一度呼び出す。userIds を省くと、呼ばれている全員。 */
+  async ring(userIds = null) {
+    const { data } = await api.post(this.url('ring'), userIds ? { user_ids: userIds } : {})
+    return data
+  }
+
+  /** 参加者をミーティングから外す（ホストだけ。サーバーが確かめる）。 */
+  async removeParticipant(userId) {
+    await api.post(this.url(`participants/${userId}/remove`))
+    this.dropPeer(userId)
+    this.emitPeers()
+  }
+
   // ---------------------------------------------------------- メディア操作
 
   micEnabled() {
-    return this.localStream?.getAudioTracks()[0]?.enabled ?? false
+    return !!this.audioTrack && this.audioTrack.enabled
   }
 
   camEnabled() {
-    return this.outboundVideoTrack?.enabled ?? false
-  }
-
-  toggleMic(on) {
-    const track = this.localStream?.getAudioTracks()[0]
-    if (!track) return false
-    track.enabled = on ?? !track.enabled
-    this.announceAll()
-    return track.enabled
-  }
-
-  toggleCam(on) {
-    const next = on ?? !this.camEnabled()
-    // 生のカメラと送信中のトラックの両方を止める。エフェクト中は別物なので、
-    // 片方だけだと canvas が最後のフレームを送り続けてしまう。
-    if (this.rawCameraTrack) this.rawCameraTrack.enabled = next
-    if (this.outboundVideoTrack) this.outboundVideoTrack.enabled = next
-    this.announceAll()
-    return next
+    return !!this.videoTrack
   }
 
   /**
-   * 送信中の映像トラックを差し替える。エフェクトの入切とカメラ切替の両方で使う。
-   * replaceTrack は再交渉を伴わないので、相手側に途切れが出ない。
+   * 送っているマイク／カメラを差し替える（null で「送らない」）。
+   *
+   * 口がもうあれば replaceTrack。再交渉を伴わないので、相手側に途切れが出ない
+   * （ミュート・カメラの切り替え・背景エフェクトの入切・カメラを切る、が全部これ）。
+   * 口がまだ無ければ（カメラなしで入って、後から入れた）addTrack。こちらは再交渉が 1 回走る。
    */
-  async replaceVideoTrack(track) {
-    this.outboundVideoTrack = track
+  async setOutgoing(kind, track) {
+    if (kind === 'audio') this.audioTrack = track
+    else this.videoTrack = track
 
     for (const peer of this.peers.values()) {
-      if (!peer.pc) continue
-      const sender = peer.pc
-        .getSenders()
-        .find((s) => s.track && s.track.kind === 'video' && !this.isScreenTrack(s.track))
-      if (sender) await sender.replaceTrack(track)
+      if (!peer.pc || peer.pc.signalingState === 'closed') continue
+      try {
+        if (peer.senders[kind]) await peer.senders[kind].replaceTrack(track)
+        else if (track) peer.senders[kind] = peer.pc.addTrack(track, this.localStream)
+      } catch (e) {
+        this.handlers.onWarning?.(e)
+      }
     }
+
+    this.announceAll()
   }
 
-  isScreenTrack(track) {
-    return !!this.screenStream && this.screenStream.getTracks().includes(track)
-  }
+  setAudioTrack(track) { return this.setOutgoing('audio', track) }
+  setVideoTrack(track) { return this.setOutgoing('video', track) }
+
+  /** ミュートの入切は、トラックの enabled を変えた後にこれを呼んで全員へ知らせる。 */
+  announceState() { this.announceAll() }
 
   /**
    * 画面共有。カメラを置き換えるのではなく 2 本目の映像として足すので、
    * 相手は資料と話し手の顔を同時に見られる。
+   * ブラウザが対応していれば、共有するタブ・画面の音も一緒に流す（選ぶのは共有する本人）。
    */
   async startScreenShare() {
-    const stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: 15 },
-      audio: false,
-    })
+    let stream
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: true })
+    } catch (e) {
+      // 取り消し・拒否は、そのまま呼び出し元へ。音つきを受け付けないブラウザだけ、音なしでやり直す。
+      if (e?.name === 'NotAllowedError' || e?.name === 'AbortError') throw e
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false })
+    }
 
     this.screenStream = stream
 
@@ -723,7 +867,7 @@ export class CallSession {
 
     for (const peer of this.peers.values()) {
       if (!peer.pc) continue
-      for (const track of stream.getVideoTracks()) {
+      for (const track of stream.getTracks()) {
         peer.pc.addTrack(track, stream)
       }
     }
@@ -738,7 +882,7 @@ export class CallSession {
     this.screenStream = null
 
     for (const peer of this.peers.values()) {
-      if (!peer.pc) continue
+      if (!peer.pc || peer.pc.signalingState === 'closed') continue
       for (const sender of peer.pc.getSenders()) {
         if (sender.track && stream.getTracks().includes(sender.track)) {
           peer.pc.removeTrack(sender)
@@ -763,13 +907,16 @@ export class CallSession {
         screenStream: p.screenStream,
         chatReady: p.dc?.readyState === 'open',
         mic: p.remoteState.mic,
-        cam: p.remoteState.cam,
+        cam: p.remoteState.cam && !!p.cameraStream,
         screen: !!p.screenStream,
+        hand: p.remoteState.hand,
+        rec: p.remoteState.rec,
       }))
     )
   }
 
-  async leave({ end = false } = {}) {
+  /** 手元の接続だけを畳む（サーバーには知らせない）。相手が終わらせた・外されたときに使う。 */
+  close() {
     this.running = false
     clearTimeout(this.pollTimer)
     clearTimeout(this.flushTimer)
@@ -780,11 +927,32 @@ export class CallSession {
       this.screenStream.getTracks().forEach((t) => t.stop())
       this.screenStream = null
     }
+  }
+
+  async leave({ end = false } = {}) {
+    this.close()
 
     try {
       await api.post(this.url(end ? 'end' : 'leave'))
     } catch {
       // 退出の通知が届かなくても、相手側は last_seen_at が古くなった時点で気づく。
     }
+  }
+
+  /**
+   * タブを閉じる・再読み込みのときの退出。
+   * ふつうの通信は閉じる途中で捨てられるので、閉じた後も届く keepalive で 1 回だけ送る。
+   * 届かなくても、20 秒で名簿から消える（last_seen_at）。
+   */
+  leaveOnUnload() {
+    if (!this.running) return
+    this.running = false
+    try {
+      fetch(`/api${this.url('leave')}`, {
+        method: 'POST',
+        keepalive: true,
+        headers: { Authorization: `Bearer ${activeToken()}`, Accept: 'application/json' },
+      })
+    } catch { /* 送れなくても名簿は自然に直る */ }
   }
 }

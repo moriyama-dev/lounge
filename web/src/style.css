@@ -173,33 +173,342 @@
   letter-spacing: 0.01em;
 }
 
-/* 通話画面の操作ボタン。数が多く同じ見た目なので、ここに一度だけ書く。 */
-.call-ctl {
+/*
+  ミーティングの部屋（§32）。暗い地（紺）に白い文字。操作の帯は、ビデオ会議のアプリでおなじみの並びにしてあるが、
+  色と形は Lounge のもの（紺・金・丸み）。部屋の中の部品（components/meeting/*）で共通に使う。
+
+  部品の決まりは components の層に入れる。層の外に書くと Tailwind のユーティリティ（hidden・sm:flex・p-4 など）より
+  強くなり、「狭い画面では隠す」が効かなくなる（スマホの幅で「退出」のボタンが画面の外へ押し出された）。
+*/
+@layer components {
+.mtg {
+  /* 映像の上で文字を選んでしまわないように（チャットの本文だけは選べる。select-text）。 */
+  user-select: none;
+  -webkit-user-select: none;
+  /* 切り欠きのある端末で、操作の帯がホームバーに重ならないように。 */
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* 映像の枠 */
+.mtg-tile {
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+  min-width: 0;
+  border-radius: 0.875rem;
+  background: #16283e;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  transition: outline-color 0.15s ease;
+}
+.mtg-tile-speaking {
+  outline-color: var(--color-gold);
+}
+
+/* 操作の帯のボタン（上に絵、下に言葉） */
+.mtg-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  min-width: 2.875rem;
+  height: 3.25rem;
+  padding: 0 0.25rem;
+  border-radius: 0.75rem;
+  color: rgba(255, 255, 255, 0.88);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.mtg-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.mtg-btn:focus-visible,
+.mtg-caret:focus-visible,
+.mtg-round:focus-visible,
+.mtg-menu-item:focus-visible,
+.mtg-ghost:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+.mtg-btn-label {
+  font-size: 0.625rem;
+  line-height: 1.1;
+  white-space: nowrap;
+  max-width: 5.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 切れている（ミュート・カメラ停止）・止める操作 */
+.mtg-btn-off {
+  color: #fca5a5;
+}
+/* 開いている欄・挙げている手 */
+.mtg-btn-active {
+  color: var(--color-gold-soft);
+  background: rgba(255, 255, 255, 0.08);
+}
+/* 「画面の共有」は、帯の中で 1 つだけ色を変える */
+.mtg-btn-share {
+  color: #6ee7b7;
+}
+@media (min-width: 640px) {
+  .mtg-btn {
+    min-width: 4.25rem;
+    padding: 0 0.5rem;
+  }
+  .mtg-btn-label {
+    font-size: 0.6875rem;
+  }
+}
+/* とても狭い画面（幅 360px 未満）では、絵だけにして「退出」が画面の外へ出ないようにする */
+@media (max-width: 359px) {
+  .mtg-btn {
+    min-width: 2.5rem;
+  }
+  .mtg-btn-label {
+    display: none;
+  }
+}
+
+/* ボタンの横の ▲（機器を選ぶ） */
+.mtg-caret {
+  align-self: flex-start;
+  margin-left: -0.375rem;
+  margin-top: 0.25rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.375rem;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+}
+.mtg-caret:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+
+/* 人数・未読 */
+.mtg-count,
+.mtg-badge {
+  position: absolute;
+  top: -0.375rem;
+  left: 100%;
+  margin-left: -0.25rem;
+  min-width: 1rem;
+  height: 1rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1rem;
+  text-align: center;
+}
+.mtg-count {
+  color: rgba(255, 255, 255, 0.75);
+}
+.mtg-badge {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+/* 開くメニュー */
+.mtg-menu {
+  position: absolute;
+  z-index: 30;
+  padding: 0.375rem;
+  border-radius: 0.875rem;
+  background: #1b3049;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  color: #ffffff;
+  font-size: 0.875rem;
+  text-align: left;
+}
+.mtg-menu-head {
+  padding: 0.375rem 0.625rem 0.125rem;
+  font-size: 0.6875rem;
+  color: rgba(255, 255, 255, 0.45);
+}
+.mtg-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.5rem;
+  text-align: left;
+  cursor: pointer;
+}
+.mtg-menu-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+.mtg-menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 待合の丸いボタン */
+.mtg-round {
   width: 3rem;
   height: 3rem;
-  border-radius: 9999px;
-  font-size: 1.125rem;
+  border-radius: 999px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease;
 }
-.call-ctl-on {
+.mtg-round-on {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+.mtg-round-on:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+.mtg-round-off {
+  background: #dc2626;
+  color: #ffffff;
+}
+.mtg-round-off:hover {
+  background: #ef4444;
+}
+
+/* 設定の中の部品 */
+.mtg-label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.6);
+}
+.mtg-select {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.625rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 0.875rem;
+}
+.mtg-select:focus {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 1px;
+}
+.mtg-select option {
+  color: #10233a;
+  background: #ffffff;
+}
+.mtg-check {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--color-gold);
+}
+.mtg-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.5rem;
+  padding: 0 0.875rem;
+  border-radius: 0.625rem;
   background: rgba(255, 255, 255, 0.1);
   color: #ffffff;
+  font-size: 0.8125rem;
+  cursor: pointer;
 }
-.call-ctl-on:hover {
-  background: rgba(255, 255, 255, 0.2);
+.mtg-ghost:hover {
+  background: rgba(255, 255, 255, 0.18);
 }
-.call-ctl-off {
-  background: rgba(220, 38, 38, 0.85);
+.mtg-bg {
+  aspect-ratio: 16 / 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.625rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid transparent;
+  color: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+}
+.mtg-bg:hover {
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.mtg-bg-on {
+  border-color: var(--color-gold);
+}
+.mtg-kbd {
+  display: inline-block;
+  margin-left: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+}
+
+/* すぐ消える知らせ */
+.mtg-toast {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  max-width: 100%;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.75rem;
+  background: rgba(8, 18, 32, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
   color: #ffffff;
+  font-size: 0.8125rem;
 }
-.call-ctl-off:hover {
-  background: #dc2626;
+
+/* 反応（絵文字）が出るとき */
+.mtg-pop-enter-active {
+  transition: transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1), opacity 0.2s ease;
 }
-.call-ctl-active {
-  background: #ffffff;
-  color: var(--color-ink);
+.mtg-pop-leave-active {
+  transition: opacity 0.4s ease;
 }
+.mtg-pop-enter-from {
+  transform: scale(0.3);
+  opacity: 0;
+}
+.mtg-pop-leave-to {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mtg-pop-enter-active,
+  .mtg-pop-leave-active,
+  .mtg-tile {
+    transition: none;
+  }
+}
+
+/* メッセージの画面で「進行中」を知らせる点 */
+.meeting-live-dot {
+  position: relative;
+  display: inline-flex;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: #16a34a;
+}
+.meeting-live-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: #16a34a;
+  animation: meeting-live 1.6s ease-out infinite;
+}
+@keyframes meeting-live {
+  from { transform: scale(1); opacity: 0.7; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meeting-live-dot::after { animation: none; }
+}
+} /* @layer components */

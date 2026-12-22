@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Call;
 use App\Models\Message;
 use App\Models\MessageRead;
 use App\Models\Project;
@@ -73,6 +74,29 @@ final class MessageChannel
         return $this->isDm()
             ? Message::query()->where('dm_user_id', $this->dmUser->id)
             : Message::query()->where('project_id', $this->project->id);
+    }
+
+    /** この置き場所のミーティング（§32）。 */
+    public function calls(): Builder
+    {
+        return $this->isDm()
+            ? Call::query()->where('dm_user_id', $this->dmUser->id)
+            : Call::query()->where('project_id', $this->project->id);
+    }
+
+    /**
+     * ミーティングに呼べる人（利用を止めた人は呼べない）。
+     * プロジェクト：その会社の担当者全員と developer。「なんでも相談」：その顧客と developer。
+     */
+    public function callMembers(): Builder
+    {
+        if ($this->isDm()) {
+            return User::query()->active()->where(fn ($q) => $q
+                ->where('role', 'developer')
+                ->orWhere('id', $this->dmUser->id));
+        }
+
+        return $this->project->members();
     }
 
     public function canView(?User $user): bool

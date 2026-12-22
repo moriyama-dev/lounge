@@ -10,14 +10,14 @@
             <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
             <span class="relative inline-flex rounded-full h-2 w-2 bg-indigo-600"></span>
           </span>
-          {{ scheduled ? t('call.incomingScheduled') : t('call.incoming') }}
+          {{ scheduled ? t('meeting.incoming.scheduled') : t('meeting.incoming.now') }}
         </div>
 
         <div class="font-serif text-lg text-ink leading-tight truncate">
-          {{ incoming.creator?.name || t('call.guest') }}
+          {{ incoming.creator?.name || t('meeting.guest') }}
         </div>
         <div class="text-sm text-gray-500 truncate">
-          {{ incoming.title || incoming.project?.title || t('call.untitled') }}
+          {{ [incoming.title, place].filter(Boolean).join(' · ') || t('meeting.untitled') }}
         </div>
         <div v-if="scheduled" class="text-xs text-gray-400 mt-1">
           {{ formatTime(incoming.scheduled_at) }}
@@ -27,11 +27,11 @@
       <div class="flex border-t border-mist">
         <button @click="decline"
           class="flex-1 py-3 text-sm text-gray-500 hover:bg-gray-50 cursor-pointer transition">
-          {{ t('call.decline') }}
+          {{ t('meeting.incoming.decline') }}
         </button>
         <button @click="accept"
           class="flex-1 py-3 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer transition">
-          {{ t('call.accept') }}
+          {{ t('meeting.incoming.accept') }}
         </button>
       </div>
     </div>
@@ -45,6 +45,9 @@
  * 共有ホスティングでは WebSocket で着信を押し込めないので、ログイン中は数秒おきに
  * /calls/ringing を引く。返るのは 0〜1 件で、鳴らすべきかどうかの判断は全てサーバー側
  * （断った・退出した通話は返らない）。ここは表示と応答だけを持つ。
+ *
+ * 「応答」は、ミーティングの待合（映りとマイクを確かめる画面）へ進む。押した瞬間に
+ * カメラが相手に映ることはない（§32）。
  */
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -52,6 +55,7 @@ import { useI18n } from 'vue-i18n'
 import api from '../api'
 import { useAuthStore } from '../stores/auth'
 import { activeDateLocale } from '../i18n'
+import { meetingPath } from '../services/meetings'
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -60,14 +64,25 @@ const router = useRouter()
 
 const incoming = ref(null)
 const scheduled = computed(() => incoming.value?.status === 'scheduled')
+// どのやり取りのミーティングか。顧客の「なんでも相談」は、自分の名前ではなく場所の名前で出す。
+const place = computed(() => {
+  const ch = incoming.value?.channel
+  if (!ch) return incoming.value?.project?.title || ''
+  if (ch.kind === 'dm') return auth.isDeveloper ? t('messages.dmSubtitleDev') : t('messages.dmTitle')
+  return ch.title || incoming.value?.project?.title || ''
+})
 
 let timer = null
 let intervalMs = 5000
 let audioContext = null
 let lastRungId = null
+let lastChimeAt = 0
 
-// 通話画面にいるあいだは鳴らさない。自分が今出ている通話の話なので邪魔にしかならない。
-const inCall = computed(() => route.path.includes('/calls/'))
+// 呼び出しが続いている間は、この間隔で鳴らし直す（1 回きりだと、席を外していた人が気づけない）。
+const CHIME_EVERY_MS = 4000
+
+// ミーティングの画面にいるあいだは鳴らさない。自分が今出ているものの話なので邪魔にしかならない。
+const inCall = computed(() => route.path.startsWith('/meetings/'))
 
 async function poll() {
   if (!auth.isAuthenticated || inCall.value) {
@@ -82,9 +97,12 @@ async function poll() {
     const next = data.data?.[0] || null
     incoming.value = next
 
-    // 同じ通話で鳴り続けないよう、着信が切り替わったときだけ鳴らす。
-    if (next && next.id !== lastRungId) {
+    // 今すぐの呼び出しは、出るか断るまで数秒おきに鳴らす（サーバーが返すのは始まってから 2 分ほど）。
+    // 予定の知らせは、切り替わったときに 1 回だけ。
+    const due = next && (next.id !== lastRungId || (next.status === 'live' && Date.now() - lastChimeAt >= CHIME_EVERY_MS))
+    if (due) {
       lastRungId = next.id
+      lastChimeAt = Date.now()
       chime()
     }
     if (!next) lastRungId = null
@@ -131,7 +149,7 @@ function schedule() {
 async function accept() {
   const call = incoming.value
   incoming.value = null
-  if (call) router.push(`/projects/${call.project_id}/calls/${call.id}`)
+  if (call) router.push(meetingPath(call.id))
 }
 
 async function decline() {
@@ -139,7 +157,7 @@ async function decline() {
   incoming.value = null
   if (!call) return
   try {
-    await api.post(`/projects/${call.project_id}/calls/${call.id}/decline`)
+    await api.post(`/calls/${call.id}/decline`)
   } catch {
     // 断りが届かなくても、こちらの表示は消えているので実害はない。
   }

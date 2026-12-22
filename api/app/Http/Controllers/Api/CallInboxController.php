@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CallResource;
 use App\Models\Call;
+use App\Services\DemoMeetingGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
@@ -29,11 +30,13 @@ class CallInboxController extends Controller
         }
 
         $calls = Call::query()
-            ->with(['creator', 'project', 'participants.user'])
+            ->with(['creator', 'project', 'dmUser', 'participants.user'])
             // 自分がかけた通話が自分の画面で鳴るのはおかしいので除く。
             ->where('created_by', '!=', $user->id)
             ->whereHas('participants', function ($q) use ($user) {
                 $q->where('user_id', $user->id)
+                    // ホストに外された通話は鳴らさない。
+                    ->whereNull('removed_at')
                     ->where(function ($q2) {
                         // まだ応答していない。
                         $q2->where('state', 'invited')
@@ -50,13 +53,20 @@ class CallInboxController extends Controller
                     });
                 // 明示的に断った（declined）・自分から退出した（left）通話は鳴らし直さない。
             })
-            ->where(function ($q) use ($window) {
+            ->where(function ($q) use ($window, $user) {
                 // 即時呼び出し。着信として鳴らすのは始まった直後だけにする。
-                // 進行中の通話に後から入りたい場合は、案件ページの通話一覧から入る。
+                // 進行中の通話に後から入りたい場合は、メッセージの「参加」から入る。
                 $q->where(function ($q2) {
                     $q2->where('status', 'live')
                         ->where('started_at', '>=', now()->subMinutes(2));
                 })
+                    // 「もう一度呼び出す」（CallController@ringCall）。押された直後だけ鳴らし直す。
+                    ->orWhere(function ($q2) use ($user) {
+                        $q2->where('status', 'live')
+                            ->whereHas('participants', fn ($p) => $p
+                                ->where('user_id', $user->id)
+                                ->where('rung_at', '>=', now()->subMinutes(2)));
+                    })
                     // 予約通話は開始 10 分前から入室可として出す
                     ->orWhere(function ($q2) use ($window) {
                         $q2->where('status', 'scheduled')
@@ -68,6 +78,11 @@ class CallInboxController extends Controller
             ->orderByDesc('id')
             ->limit(5)
             ->get();
+
+        // デモだけ: 部屋と同じネットワークの端末にだけ鳴らす（見知らぬ訪問者に着信を出さない。§32-9）。
+        if (DemoMeetingGuard::enabled()) {
+            $calls = $calls->filter(fn (Call $call) => DemoMeetingGuard::allows($call, $request))->values();
+        }
 
         return response()->json([
             // resolve() で未ロードのリレーション（MissingValue）を落としてから返す。

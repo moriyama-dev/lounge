@@ -121,13 +121,16 @@ return [
         'title' => 'お支払いを確認しました',
         'body' => '請求書 :invoice_number の領収書を見られます',
     ],
+    // body_dm は「なんでも相談」から始めたミーティング（プロジェクト名が無い）。
     'call_scheduled' => [
-        'title' => '通話の予定が入りました',
+        'title' => 'ミーティングの予定が入りました',
         'body' => ':host_name さん・:at（:project_title）',
+        'body_dm' => ':host_name さん・:at',
     ],
     'call_incoming' => [
-        'title' => ':host_name さんから着信',
+        'title' => ':host_name さんがミーティングに呼んでいます',
         'body' => ':project_title — タップして参加',
+        'body_dm' => 'タップして参加',
     ],
     'subscription_created' => [
         'title' => 'サブスクのご案内',

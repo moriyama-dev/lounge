@@ -2,15 +2,24 @@
 
 namespace App\Models;
 
+use App\Services\MessageChannel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * ミーティング（ビデオ通話）の「部屋」。
+ *
+ * 置き場所はメッセージと同じ 2 種類（§31・§32）。プロジェクト（project_id）か、
+ * 「なんでも相談」＝顧客 1 人と developer の 1 対 1（dm_user_id＝その顧客）のどちらか片方。
+ * 誰が入れるかは MessageChannel（置き場所を見られる人）と、参加者の行（呼ばれた人）の両方で決まる。
+ */
 class Call extends Model
 {
     use HasFactory;
 
     protected $fillable = [
         'project_id',
+        'dm_user_id',
         'created_by',
         'title',
         'scheduled_at',
@@ -39,6 +48,19 @@ class Call extends Model
         return $this->belongsTo(Project::class);
     }
 
+    public function dmUser()
+    {
+        return $this->belongsTo(User::class, 'dm_user_id');
+    }
+
+    /** このミーティングの置き場所（プロジェクトか「なんでも相談」）。 */
+    public function channel(): MessageChannel
+    {
+        return $this->dm_user_id
+            ? MessageChannel::forDm($this->dmUser)
+            : MessageChannel::forProject($this->project);
+    }
+
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -62,6 +84,7 @@ class Call extends Model
     {
         return $this->participants()
             ->where('state', 'joined')
+            ->whereNull('removed_at')
             ->where('last_seen_at', '>=', now()->subSeconds(self::STALE_AFTER_SECONDS));
     }
 

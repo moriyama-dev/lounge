@@ -30,8 +30,8 @@ export function notifPath(n, { isClient = false } = {}) {
   }
   if (n.type === 'invoice_paid') return '/billing/invoices/' + d.invoice_id + '/receipt'
   if (n.type === 'call_scheduled') {
-    // 予約通話は案件ページの「通話」タブから入る。
-    return '/projects/' + d.project_id
+    // ミーティングの予定は、置いてあるやり取り（メッセージ）を開く。そこに「開く」の付いた目印がある。§32
+    return d.dm_user_id ? '/messages?dm=' + d.dm_user_id : '/messages?project=' + d.project_id
   }
   if (n.type.startsWith('subscription_')) {
     return '/billing?tab=Subscriptions'

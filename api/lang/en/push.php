@@ -121,13 +121,16 @@ return [
         'title' => 'Payment received',
         'body' => 'Your receipt for invoice :invoice_number is ready',
     ],
+    // body_dm: a meeting started from the one-to-one chat (no project name).
     'call_scheduled' => [
-        'title' => 'Call scheduled',
+        'title' => 'Meeting scheduled',
         'body' => ':host_name · :at (:project_title)',
+        'body_dm' => ':host_name · :at',
     ],
     'call_incoming' => [
-        'title' => ':host_name is calling',
+        'title' => ':host_name is inviting you to a meeting',
         'body' => ':project_title — tap to join',
+        'body_dm' => 'Tap to join',
     ],
     'subscription_created' => [
         'title' => 'Subscription',

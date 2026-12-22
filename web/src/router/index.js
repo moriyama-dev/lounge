@@ -29,8 +29,11 @@ const routes = [
   { path: '/projects/:id', component: () => import('../views/ProjectDetailView.vue'), meta: { auth: true } },
   { path: '/projects/:id/tasks/create', component: () => import('../views/TaskCreateView.vue'), meta: { auth: true, role: 'developer' } },
   { path: '/projects/:id/invoices/create', component: () => import('../views/InvoiceCreateView.vue'), meta: { auth: true, role: 'developer' } },
-  // 通話画面は開発者と顧客で共通（アクセス可否は API 側の project.access が見る）
-  { path: '/projects/:id/calls/:callId', component: () => import('../views/CallView.vue'), meta: { auth: true } },
+  // ミーティングの部屋（§32）。開発者と顧客で共通。置き場所がプロジェクトでも「なんでも相談」でも同じ画面で、
+  // 入れるのは呼ばれている人だけ（API 側の /calls/{call} が確かめる）。メニューは出さず、画面いっぱいに使う。
+  { path: '/meetings/:callId(\\d+)', component: () => import('../views/MeetingView.vue'), meta: { auth: true, fullscreen: true } },
+  // 前の通話画面の場所。届いている古い通知と、端末に残っている古い画面のリンクが切れないように送る。
+  { path: '/projects/:id/calls/:callId(\\d+)', redirect: (to) => `/meetings/${to.params.callId}` },
   // 依頼キュー（Conte Studios の VIP 方式）。開発者・顧客で共通（見える範囲は API 側）。
   { path: '/requests', component: () => import('../views/RequestsView.vue'), meta: { auth: true } },
   { path: '/requests/:id', component: () => import('../views/RequestDetailView.vue'), meta: { auth: true } },

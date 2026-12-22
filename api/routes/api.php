@@ -200,6 +200,13 @@ Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
     Route::post('/messages/{message}/move', [MessageController::class, 'move'])->middleware(['role:developer', 'throttle:messages']);
     Route::get('/attachments/{attachment}', [MessageController::class, 'attachment']);
 
+    /*
+     * ミーティング（§32）。「なんでも相談」から始める入口と、呼べる人。
+     * プロジェクトから始める入口は、下の /projects/{project}/calls（前からある）。
+     */
+    Route::post('/dm/{user}/calls', [CallController::class, 'dmStore'])->middleware('throttle:calls-create');
+    Route::get('/dm/{user}/calls/invitees', [CallController::class, 'dmInvitees']);
+
     Route::get('/projects', [ProjectController::class, 'index']);
     Route::post('/projects', [ProjectController::class, 'store']);
 
@@ -312,6 +319,30 @@ Route::middleware(['auth:sanctum', 'view-as'])->group(function () {
     Route::get('/calls/ringing', [CallInboxController::class, 'ringing'])
         ->middleware('throttle:ringing');
     Route::get('/calls/ice', [CallInboxController::class, 'ice']);
+
+    /*
+     * ミーティングの部屋（§32）。置き場所（プロジェクト・「なんでも相談」）が違っても、作った後の
+     * 操作はこの 1 組。project.access を通らないので、入れるかどうかはコントローラが決める
+     * （呼ばれている人で、ホストに外されておらず、その置き場所を見られる人。それ以外は 403）。
+     * {call} は数字だけ（/calls/ringing・/calls/ice と取り違えないように）。
+     */
+    Route::get('/meetings', [CallController::class, 'mine']);
+    Route::whereNumber('call')->group(function () {
+        Route::get('/calls/{call}', [CallController::class, 'showCall']);
+        Route::post('/calls/{call}/join', [CallController::class, 'joinCall']);
+        Route::post('/calls/{call}/heartbeat', [CallController::class, 'heartbeatCall'])
+            ->middleware('throttle:call-poll');
+        Route::post('/calls/{call}/leave', [CallController::class, 'leaveCall']);
+        Route::post('/calls/{call}/decline', [CallController::class, 'declineCall']);
+        Route::post('/calls/{call}/end', [CallController::class, 'endCall']);
+        Route::post('/calls/{call}/signals', [CallSignalController::class, 'storeForCall'])
+            ->middleware('throttle:signals');
+        // 鳴らし直し・参加者を外す。人の手で押す操作なので、作成と同じ天井でよい。
+        Route::middleware('throttle:calls-create')->group(function () {
+            Route::post('/calls/{call}/ring', [CallController::class, 'ringCall']);
+            Route::post('/calls/{call}/participants/{user}/remove', [CallController::class, 'removeParticipant']);
+        });
+    });
 
     /*
      * Whiteboards (the "Image" menu). Not nested under a project: a board is

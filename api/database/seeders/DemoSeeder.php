@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Attachment;
+use App\Models\Call;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\Message;
@@ -125,6 +126,9 @@ class DemoSeeder extends Seeder
             MessageRead::whereIn('user_id', [$developer->id, $client->id])->delete();
             $project->messages()->delete();
             Message::where('dm_user_id', $client->id)->delete();
+            // ミーティングも毎日空にする（予約の題名は誰でも書けるので、次の人に残さない。§32-9）。
+            // 参加者とシグナルは、外部キーで一緒に消える。やり取りの中の目印は、上のメッセージと一緒に消えている。
+            Call::where('project_id', $project->id)->orWhere('dm_user_id', $client->id)->delete();
             foreach ($project->invoices as $inv) {
                 $inv->items()->delete();
             }

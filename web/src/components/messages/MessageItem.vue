@@ -8,6 +8,9 @@
     </span>
   </div>
 
+  <!-- ミーティングの目印（§32）。進行中は「参加」、終わった後は記録になる。 -->
+  <MeetingCard v-else-if="msg.kind === 'call'" :msg="msg" @refresh="$emit('refresh')" />
+
   <div v-else :id="`msg-${msg.id}`" class="group" :data-new="isNew ? '1' : null">
     <div class="flex gap-3" :class="isNew ? 'bg-gold/10 -mx-2 px-2 py-1 rounded-lg' : ''">
       <div class="shrink-0 rounded-full flex items-center justify-center font-bold"
@@ -61,7 +64,7 @@
           <MessageItem v-for="r in msg.replies" :key="r.id" :msg="r" :depth="depth + 1" :me="me"
             :is-developer="isDeveloper" :last-read-id="lastReadId" :limits="limits" :can-request="canRequest" :can-move="canMove"
             @reply="(m) => $emit('reply', m)" @changed="(m) => $emit('changed', m)"
-            @to-request="(m) => $emit('to-request', m)" @move="(m) => $emit('move', m)" />
+            @to-request="(m) => $emit('to-request', m)" @move="(m) => $emit('move', m)" @refresh="$emit('refresh')" />
         </div>
       </div>
     </div>
@@ -77,6 +80,7 @@ import { activeDateLocale } from '../../i18n'
 import { DEFAULT_LIMITS } from '../../services/messages'
 import MessageComposer from './MessageComposer.vue'
 import MessageAttachments from './MessageAttachments.vue'
+import MeetingCard from '../meeting/MeetingCard.vue'
 
 defineOptions({ name: 'MessageItem' })
 
@@ -91,7 +95,7 @@ const props = defineProps({
   canRequest: { type: Boolean, default: false },
   canMove: { type: Boolean, default: false },
 })
-const emit = defineEmits(['reply', 'changed', 'to-request', 'move'])
+const emit = defineEmits(['reply', 'changed', 'to-request', 'move', 'refresh'])
 const { t } = useI18n()
 const editing = ref(false)
 const actionError = ref('')

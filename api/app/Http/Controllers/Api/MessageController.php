@@ -6,6 +6,7 @@ use App\Events\MessageSent;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\MessageResource;
 use App\Models\Attachment;
+use App\Models\Call;
 use App\Models\Message;
 use App\Models\MessageReaction;
 use App\Models\Notification;
@@ -249,6 +250,8 @@ class MessageController extends Controller
             ->reverse()
             ->values();
 
+        $this->attachCalls($messages);
+
         return MessageResource::collection($messages)->additional([
             'meta' => [
                 'channel' => $channel->key(),
@@ -386,7 +389,8 @@ class MessageController extends Controller
             'last' => $last ? [
                 'id' => $last->id,
                 'kind' => $last->kind,
-                'excerpt' => $last->kind === 'moved'
+                // 目印（移しました・ミーティング）には本文が無い。画面が種類から言葉を作る。
+                'excerpt' => in_array($last->kind, ['moved', 'call'], true)
                     ? ''
                     : ($last->body !== '' ? Str::limit(preg_replace('/\s+/u', ' ', $last->body), 80) : '📎 '.$last->attachments->pluck('filename')->implode(', ')),
                 'user_name' => $last->user?->name,
@@ -418,6 +422,27 @@ class MessageController extends Controller
             ...array_map(fn ($r) => "replies.$r", $one),
             ...array_map(fn ($r) => "replies.replies.$r", $one),
         ];
+    }
+
+    /**
+     * ミーティングの目印（kind=call）に、その通話をまとめて読み込む（1 通ずつ引かない）。
+     * 目印はいちばん上の段にしか作られない。
+     */
+    private function attachCalls(iterable $messages): void
+    {
+        $marks = collect($messages)->where('kind', 'call');
+        if ($marks->isEmpty()) {
+            return;
+        }
+
+        $calls = Call::with('participants')
+            ->whereIn('id', $marks->map(fn (Message $m) => (int) ($m->meta['call_id'] ?? 0))->filter()->unique())
+            ->get()
+            ->keyBy('id');
+
+        foreach ($marks as $mark) {
+            $mark->setRelation('call', $calls->get((int) ($mark->meta['call_id'] ?? 0)));
+        }
     }
 
     private function loaded(Message $message): Message

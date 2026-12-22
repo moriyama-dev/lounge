@@ -16,6 +16,8 @@ class CallParticipant extends Model
         'joined_at',
         'left_at',
         'last_seen_at',
+        'rung_at',
+        'removed_at',
     ];
 
     protected function casts(): array
@@ -24,6 +26,8 @@ class CallParticipant extends Model
             'joined_at' => 'datetime',
             'left_at' => 'datetime',
             'last_seen_at' => 'datetime',
+            'rung_at' => 'datetime',
+            'removed_at' => 'datetime',
         ];
     }
 

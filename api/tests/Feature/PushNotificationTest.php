@@ -182,7 +182,8 @@ class PushNotificationTest extends TestCase
 
         $this->assertSame([$client->id], $this->push->recipients());
         $this->assertSame('call_incoming', $this->push->sent[0]['type']);
-        $this->assertSame("/projects/{$project->id}/calls/{$call}", $this->push->sent[0]['url']);
+        // 着信の通知は、ミーティングの部屋を直接開く（§32。置き場所がプロジェクトでも「なんでも相談」でも同じ）。
+        $this->assertSame("/meetings/{$call}", $this->push->sent[0]['url']);
         $this->assertSame(0, Notification::count());
     }
 

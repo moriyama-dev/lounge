@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Models\PersonalAccessToken;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -20,6 +22,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureRateLimiting();
+        $this->keepSignalsUntouched();
 
         // ログイン状態を使うたびに延ばす（App\Models\PersonalAccessToken）。
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
@@ -29,6 +32,24 @@ class AppServiceProvider extends ServiceProvider
         Sanctum::authenticateAccessTokensUsing(
             fn ($token, bool $isValid) => $isValid && ! $token->tokenable?->deactivated_at
         );
+    }
+
+    /**
+     * ミーティングのシグナル（WebRTC の offer・answer・ICE 候補）は、ブラウザが作った中身を
+     * 1 文字も変えずに相手へ渡す。サーバーは郵便受けで、中身を解釈しない（CallSignalController）。
+     *
+     * Laravel は標準で、届いた文字列の前後の空白を落とし、空文字を null に変える。
+     * これが掛かると SDP の最後の改行が消える。Chrome は最後の行が改行で終わっていない SDP を
+     * 「Invalid SDP line」で受け付けないので、誰ともつながらなくなる。
+     * シグナルの受け口だけ、この 2 つを通さない。
+     */
+    private function keepSignalsUntouched(): void
+    {
+        $isSignal = fn (Request $request) => $request->isMethod('POST')
+            && $request->is('calls/*/signals', '*/calls/*/signals');
+
+        TrimStrings::skipWhen($isSignal);
+        ConvertEmptyStringsToNull::skipWhen($isSignal);
     }
 
     /**

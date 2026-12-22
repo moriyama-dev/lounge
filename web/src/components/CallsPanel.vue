@@ -6,7 +6,7 @@
         <button @click="startNow" :disabled="starting"
           class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-sm hover:bg-indigo-700
                  disabled:opacity-50 cursor-pointer">
-          {{ starting ? t('common.loading') : t('call.startNow') }}
+          {{ starting ? t('common.loading') : t('meeting.startNow') }}
         </button>
         <button @click="showForm = !showForm"
           class="border border-mist px-3 py-1.5 rounded-lg text-sm hover:bg-gray-50 cursor-pointer">
@@ -96,6 +96,7 @@ import { useI18n } from 'vue-i18n'
 import api from '../api'
 import { personName } from '../services/people'
 import { activeDateLocale } from '../i18n'
+import { meetingPath } from '../services/meetings'
 
 const props = defineProps({ projectId: { type: [String, Number], required: true } })
 
@@ -128,7 +129,8 @@ async function startNow() {
   error.value = ''
   try {
     const { data } = await api.post(`/projects/${props.projectId}/calls`, {})
-    router.push(`/projects/${props.projectId}/calls/${data.data.id}`)
+    // 自分が始めた人は、待合を通らずに部屋へ（§32）。
+    router.push(meetingPath(data.data.id, { go: true }))
   } catch (e) {
     error.value = e.response?.data?.message || t('call.startFailed')
   } finally {
@@ -159,12 +161,12 @@ async function schedule() {
 }
 
 function join(call) {
-  router.push(`/projects/${props.projectId}/calls/${call.id}`)
+  router.push(meetingPath(call.id))
 }
 
 async function cancel(call) {
   try {
-    await api.post(`/projects/${props.projectId}/calls/${call.id}/end`)
+    await api.post(`/calls/${call.id}/end`)
     await load()
   } catch (e) {
     error.value = e.response?.data?.message || t('call.startFailed')

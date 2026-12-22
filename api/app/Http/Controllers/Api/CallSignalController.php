@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Call;
 use App\Models\CallSignal;
 use App\Models\Project;
+use App\Services\DemoMeetingGuard;
 use Illuminate\Http\Request;
 
 /**
@@ -26,12 +27,25 @@ class CallSignalController extends Controller
      */
     private const MAX_SIGNALS_PER_SENDER = 500;
 
+    /** 前からある入口（/projects/{project}/calls/{call}/signals）。 */
     public function store(Request $request, Project $project, Call $call)
+    {
+        return $this->storeForCall($request, $call);
+    }
+
+    /** 共通の入口（/calls/{call}/signals）。置き場所がプロジェクトでも「なんでも相談」でも同じ。 */
+    public function storeForCall(Request $request, Call $call)
     {
         $userId = $request->user()->id;
 
-        $isParticipant = $call->participants()->where('user_id', $userId)->exists();
+        // ホストに外された人は、もう参加者ではない。
+        $isParticipant = $call->participants()->where('user_id', $userId)->whereNull('removed_at')->exists();
         abort_if(! $isParticipant, 403, 'この通話には参加できません。');
+
+        // デモだけ: 同じネットワークの端末どうしでしか、接続の情報を受け渡さない（§32-9）。
+        if (! DemoMeetingGuard::allows($call, $request)) {
+            return DemoMeetingGuard::refusal();
+        }
 
         // 開始前の通話にシグナルだけ積むことができないようにする。
         if ($call->status !== 'live') {
@@ -63,7 +77,7 @@ class CallSignalController extends Controller
         }
 
         // 宛先はこの通話の参加者に限る。id を差し替えて他人に SDP を送り込めないようにする。
-        $allowed = $call->participants()->pluck('user_id')->all();
+        $allowed = $call->participants()->whereNull('removed_at')->pluck('user_id')->all();
 
         $now = now();
         $rows = [];

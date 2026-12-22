@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * 1 対 1（dm_user_id＝その顧客）のどちらか片方（§31）。どこに置かれているかは MessageChannel で扱う。
  *
  * kind: text（ふつうのメッセージ）／ moved（「プロジェクトへ移しました」の目印。meta に移した先）
+ *       ／ call（ミーティングの目印。meta に call_id。状態は読むたびに calls から引く。§32）
  */
 class Message extends Model
 {

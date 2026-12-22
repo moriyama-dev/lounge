@@ -56,4 +56,11 @@ return [
     */
     'max_participants' => (int) env('CALL_MAX_PARTICIPANTS', 4),
 
+    /*
+    | デモのサイト（DEMO_MODE=true）だけ: ミーティングを、同じネットワークの端末どうしに限る。
+    | デモは公開のアカウントに誰でも入れるので、見知らぬ訪問者どうしを映像でつながない
+    | （App\Services\DemoMeetingGuard）。本番では、この値に関係なく何もしない。
+    */
+    'demo_same_network_only' => (bool) env('DEMO_MEETING_SAME_NETWORK', true),
+
 ];

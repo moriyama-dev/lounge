@@ -159,9 +159,14 @@ class PushNotifier
             $url .= (str_contains($url, '?') ? '&' : '?').'notif='.$notificationId;
         }
 
+        // ミーティングは「なんでも相談」からも始まる（§32）。プロジェクト名が無いときは、名前を入れない文面にする。
+        $bodyKey = in_array($type, ['call_incoming', 'call_scheduled'], true) && empty($data['project_title'])
+            ? 'body_dm'
+            : 'body';
+
         return [
             'title' => trim(__("push.{$type}.title", $replace, $locale)),
-            'body' => trim(__("push.{$type}.body", $replace, $locale)),
+            'body' => trim(__("push.{$type}.{$bodyKey}", $replace, $locale)),
             'url' => $url,
             // 同じ tag の通知は端末上で置き換わる。メッセージは案件ごとにまとめる。
             'tag' => match ($type) {
@@ -194,7 +199,11 @@ class PushNotifier
             str_starts_with($type, 'request_') => '/requests/'.($data['request_id'] ?? ''),
             str_starts_with($type, 'queue_') => '/requests?company='.($data['company_id'] ?? ''),
             str_starts_with($type, 'testimonial_') || $type === 'referral_received' => '/feedback',
-            $type === 'call_incoming' => "/projects/{$project}/calls/".($data['call_id'] ?? ''),
+            // ミーティングの部屋は置き場所に関係なく 1 つ（§32）。予約は、そのやり取りを開く（上に「次のミーティング」の帯が出る）。
+            $type === 'call_incoming' => '/meetings/'.($data['call_id'] ?? ''),
+            $type === 'call_scheduled' => isset($data['dm_user_id'])
+                ? '/messages?dm='.$data['dm_user_id']
+                : "/messages?project={$project}",
             str_starts_with($type, 'subscription_') => '/billing?tab=Subscriptions',
             $type === 'invitation_accepted', $type === 'passkey_link_used', $type === 'passkey_added' => '/clients',
             $type === 'own_passkey_added', $type === 'own_email_changed', $type === 'own_password_changed' => '/settings/passkeys',

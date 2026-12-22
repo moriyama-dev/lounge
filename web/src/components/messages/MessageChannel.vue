@@ -18,7 +18,7 @@
             </div>
             <MessageItem :msg="msg" :me="me" :is-developer="isDeveloper" :last-read-id="lastReadId" :limits="limits"
               :can-request="requestCompanies.length > 0" :can-move="moveOptions.length > 0"
-              @reply="startReply" @changed="replaceMessage" @to-request="openRequest" @move="openMove" />
+              @reply="startReply" @changed="replaceMessage" @to-request="openRequest" @move="openMove" @refresh="refresh" />
           </template>
         </div>
       </template>
@@ -314,6 +314,12 @@ function onRequestSaved(req) {
   notice.value = { text: t('messages.requestCreated'), to: req?.id ? `/requests/${req.id}` : '/requests' }
 }
 
-// 親（一覧の行が押されたとき）から入力欄へ。
-defineExpose({ focus: () => composer.value?.focus() })
+/** ミーティングの予定を作った・取り消した後。目印を出し直し、親には一覧（進行中・予定）を取り直してもらう。 */
+async function refresh() {
+  await load()
+  emit('posted', key.value)
+}
+
+// 親（一覧の行が押されたとき）から入力欄へ。ミーティングを予約した後は、目印が出るように読み直す。
+defineExpose({ focus: () => composer.value?.focus(), reload: () => load().then(() => scrollToBottom()) })
 </script>
