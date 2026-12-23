@@ -2,7 +2,8 @@
   <nav ref="navRef"
     class="bg-white/85 backdrop-blur border-b border-mist px-4 sm:px-6 py-3 flex justify-between items-center gap-3 sm:gap-4 sticky top-0 z-40"
     style="box-shadow: 0 8px 20px rgba(16,35,58,0.05)">
-    <div class="flex items-center gap-6 xl:gap-8 min-w-0">
+    <!-- 幅が足りないときに縮むのは、右側の名前だけ（「…」で切れる）。メニューは縮めない（縮めると右側のベルや名前に重なる）。 -->
+    <div class="flex items-center gap-6 xl:gap-8 shrink-0">
       <router-link :to="auth.isClient ? '/client/dashboard' : '/dashboard'" class="flex items-center gap-2.5 shrink-0">
         <img src="/logo.png" alt="Takumi" class="h-8 w-8 object-contain shrink-0" />
         <span class="font-serif text-xl font-semibold tracking-tight text-ink leading-none whitespace-nowrap">Takumi<span class="text-gold hidden sm:inline"> Web Services</span></span>
@@ -14,7 +15,8 @@
         <router-link v-for="l in primaryLinks" :key="l.to" :to="l.to" active-class="text-indigo-600 font-medium"
           class="relative inline-flex items-center gap-1 text-sm text-gray-600 hover:text-indigo-600 transition whitespace-nowrap">{{ l.icon }}{{ t(l.key) }}<span v-if="l.to === '/messages' && messageUnread > 0"
             class="min-w-[1.125rem] h-[1.125rem] px-1 rounded-full bg-red-600 text-white text-[11px] font-bold leading-none inline-flex items-center justify-center"
-            :aria-label="t('nav.unreadMessages', { n: messageUnread })">{{ messageUnread > 99 ? '99+' : messageUnread }}</span></router-link>
+            :aria-label="t('nav.unreadMessages', { n: messageUnread })">{{ messageUnread > 99 ? '99+' : messageUnread }}</span><span v-if="l.to === '/meetings' && meetingLive > 0"
+            class="meeting-live-dot shrink-0 ml-0.5" role="img" :title="t('meeting.liveNow')" :aria-label="t('meeting.liveNow')" data-test="nav-meeting-live"></span></router-link>
         <!-- まれに使うものは「その他」にまとめる（項目を減らす・右側のベルや言語の切り替えと重ならないように） -->
         <!-- 外枠を flex にし、▾ は行の高さに影響しない小さな字にして、ほかの項目と文字の高さをそろえる -->
         <div v-if="hasMore" class="relative flex items-center" ref="moreRef">
@@ -33,9 +35,9 @@
         </div>
       </div>
     </div>
-    <div class="flex items-center gap-3 sm:gap-4 shrink-0">
+    <div class="flex items-center gap-3 sm:gap-4 min-w-0">
       <!-- Notification Bell -->
-      <div class="relative" ref="bellRef">
+      <div class="relative shrink-0" ref="bellRef">
         <button @click="toggleNotifications" class="relative cursor-pointer focus:outline-none">
           <span class="text-lg">🔔</span>
           <span v-if="unreadCount > 0"
@@ -71,9 +73,9 @@
         </div>
       </div>
 
-      <div class="hidden sm:block"><LangSwitch /></div>
+      <div class="hidden sm:block shrink-0"><LangSwitch /></div>
       <router-link to="/settings/passkeys" :title="t('nav.passkeys')"
-        class="hidden sm:block text-sm text-gray-700 hover:text-indigo-600 font-medium truncate max-w-[8rem] lg:max-w-[12rem]">{{ auth.user?.name }}</router-link>
+        class="hidden sm:block min-w-0 text-sm text-gray-700 hover:text-indigo-600 font-medium truncate max-w-[8rem] lg:max-w-[12rem]">{{ auth.user?.name }}</router-link>
       <button @click="logout" class="text-sm text-gray-400 hover:text-red-500 transition whitespace-nowrap shrink-0 cursor-pointer">{{ t("nav.logout") }}</button>
 
       <!-- Hamburger: collapses the menu below the breakpoint so the bar never overflows -->
@@ -91,7 +93,8 @@
         active-class="text-indigo-600 font-medium"
         class="flex items-center gap-2 text-sm text-gray-600 hover:text-indigo-600 transition py-2">{{ l.icon }}{{ t(l.key) }}<span v-if="l.to === '/messages' && messageUnread > 0"
           class="min-w-[1.125rem] h-[1.125rem] px-1 rounded-full bg-red-600 text-white text-[11px] font-bold leading-none inline-flex items-center justify-center"
-          :aria-label="t('nav.unreadMessages', { n: messageUnread })">{{ messageUnread > 99 ? '99+' : messageUnread }}</span></router-link>
+          :aria-label="t('nav.unreadMessages', { n: messageUnread })">{{ messageUnread > 99 ? '99+' : messageUnread }}</span><span v-if="l.to === '/meetings' && meetingLive > 0"
+          class="meeting-live-dot shrink-0" role="img" :title="t('meeting.liveNow')" :aria-label="t('meeting.liveNow')"></span></router-link>
       <!-- まれに使うものは「その他」を押すと開く -->
       <template v-if="hasMore">
         <button type="button" @click="showMoreMobile = !showMoreMobile" :aria-expanded="showMoreMobile"
@@ -124,6 +127,7 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../stores/auth'
 import LangSwitch from './LangSwitch.vue'
 import { notifMessage as notifMessageOf, notifPath as notifPathOf, formatDateTime } from '../services/notifications'
+import { fetchMyMeetings } from '../services/meetings'
 import api from '../api'
 
 const { t, locale } = useI18n()
@@ -132,6 +136,7 @@ const router = useRouter()
 const route = useRoute()
 const unreadCount = ref(0)
 const messageUnread = ref(0) // メッセージの未読の合計（「なんでも相談」とプロジェクトのやり取り）
+const meetingLive = ref(0) // 自分が呼ばれている、進行中のミーティングの数（あれば「ミーティング」に緑の点）
 const notifications = ref([])
 const showNotifications = ref(false)
 const bellRef = ref(null)
@@ -143,6 +148,9 @@ const showMoreMobile = ref(false) // ☰ の中の「その他」
 
 // メニュー項目はロールごとに1か所で定義し、横並びと折りたたみの両方で使う。
 const navLinks = computed(() => {
+  // ミーティング（§32）。メッセージと料金の間に置く（2026-12-22 から）。開くのは /meetings のページ。
+  // 「この顧客として見る」の間は出さない（メッセージの画面のボタンと同じ。閲覧専用で、始めることも入ることもできない）。
+  const meeting = auth.viewingAs ? [] : [{ to: '/meetings', key: 'nav.meetings' }]
   if (auth.isDeveloper) return [
     { to: '/dashboard', key: 'nav.dashboard' },
     { to: '/companies', key: 'nav.companies' },
@@ -150,6 +158,7 @@ const navLinks = computed(() => {
     { to: '/requests', key: 'nav.requests' },
     { to: '/projects', key: 'nav.projects' },
     { to: '/messages', key: 'nav.messages' },
+    ...meeting,
     { to: '/billing', key: 'nav.billing' },
     // 「ログインの設定」への入口。名前を押すと開くことに気づきにくいため、管理人にだけメニューにも出す。
     // 「この顧客として見る」の間は auth.user が顧客になるので、顧客と同じく出ない。
@@ -163,6 +172,7 @@ const navLinks = computed(() => {
     { to: '/requests', key: 'nav.requests' },
     { to: '/projects', key: 'nav.projects' },
     { to: '/messages', key: 'nav.messages' },
+    ...meeting,
     { to: '/billing', key: 'nav.billing' },
     // ここから下は「その他」の中（まれに使うもの）。イメージは各プロジェクトのタブからも開ける。
     { to: '/boards', key: 'nav.boards', more: true },
@@ -233,7 +243,20 @@ async function loadMessageUnread() {
     messageUnread.value = (res.data?.data || []).reduce((n, c) => n + (c.unread || 0), 0)
   } catch {} finally { unreadBusy = false }
 }
-watch(() => route.path, () => loadMessageUnread())
+
+/*
+ * 進行中のミーティングの数。メッセージの画面と同じ /meetings を見る（未読と同じく、画面を移るたび・表示中は 60 秒ごと）。
+ * 着信そのもの（鳴らす）は IncomingCallToast が別に見ている。こちらは「今、進行中のものがある」と気づくための点だけ。
+ */
+let liveBusy = false
+async function loadMeetingLive() {
+  if (!auth.isAuthenticated || auth.viewingAs || liveBusy) return
+  liveBusy = true
+  try {
+    meetingLive.value = (await fetchMyMeetings()).filter((c) => c.status === 'live').length
+  } catch {} finally { liveBusy = false }
+}
+watch(() => route.path, () => { loadMessageUnread(); loadMeetingLive() })
 let unreadTimer = null
 const onMessagesRead = () => loadMessageUnread()
 
@@ -302,7 +325,12 @@ onMounted(async () => {
   document.addEventListener('click', handleClickOutside)
   window.addEventListener('lounge:messages-read', onMessagesRead)
   loadMessageUnread()
-  unreadTimer = setInterval(() => { if (document.visibilityState === 'visible') loadMessageUnread() }, 60000)
+  loadMeetingLive()
+  unreadTimer = setInterval(() => {
+    if (document.visibilityState !== 'visible') return
+    loadMessageUnread()
+    loadMeetingLive()
+  }, 60000)
 })
 
 onUnmounted(() => {

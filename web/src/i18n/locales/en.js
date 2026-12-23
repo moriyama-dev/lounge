@@ -92,6 +92,7 @@ export default {
     projects: "Projects",
     boards: "Image",
     messages: "Messages",
+    meetings: "Meetings",
     unreadMessages: "{n} unread messages",
     billing: "Pricing",
     requests: "Requests",

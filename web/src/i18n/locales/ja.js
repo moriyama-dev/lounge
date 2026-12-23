@@ -91,6 +91,7 @@ export default {
     projects: "プロジェクト",
     boards: "イメージ",
     messages: "メッセージ",
+    meetings: "ミーティング",
     unreadMessages: "未読のメッセージ {n} 件",
     billing: "料金",
     requests: "依頼",

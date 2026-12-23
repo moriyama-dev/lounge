@@ -29,6 +29,8 @@ const routes = [
   { path: '/projects/:id', component: () => import('../views/ProjectDetailView.vue'), meta: { auth: true } },
   { path: '/projects/:id/tasks/create', component: () => import('../views/TaskCreateView.vue'), meta: { auth: true, role: 'developer' } },
   { path: '/projects/:id/invoices/create', component: () => import('../views/InvoiceCreateView.vue'), meta: { auth: true, role: 'developer' } },
+  // 上のメニューの「ミーティング」（一覧・始める・予約する）。部屋はすぐ下の /meetings/:callId。
+  { path: '/meetings', component: () => import('../views/MeetingsView.vue'), meta: { auth: true } },
   // ミーティングの部屋（§32）。開発者と顧客で共通。置き場所がプロジェクトでも「なんでも相談」でも同じ画面で、
   // 入れるのは呼ばれている人だけ（API 側の /calls/{call} が確かめる）。メニューは出さず、画面いっぱいに使う。
   { path: '/meetings/:callId(\\d+)', component: () => import('../views/MeetingView.vue'), meta: { auth: true, fullscreen: true } },
